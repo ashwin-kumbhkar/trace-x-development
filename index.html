@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TRACE X | Engineering Studio</title>
+  <link rel="icon" type="image/png" href="favicon.png" />
+  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="workspace.css" />
+  <link rel="stylesheet" href="projections.css" />
+  <link rel="stylesheet" href="landing.css" />
+  <script type="importmap">
+    {"imports":{
+      "three":"https://cdn.jsdelivr.net/npm/three@0.182.0/build/three.module.js",
+      "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.182.0/examples/jsm/"
+    }}
+  </script>
+</head>
+<body>
+<section id="landingPage" class="landing-page" aria-labelledby="landingTitle">
+  <div class="landing-grid" aria-hidden="true"></div>
+  <div class="landing-glow landing-glow-one" aria-hidden="true"></div>
+  <div class="landing-glow landing-glow-two" aria-hidden="true"></div>
+
+  <header class="landing-topbar">
+    <a class="landing-brand" href="index.html" aria-label="TRACE X home">
+      <img class="landing-brand-logo" src="trace-x-logo.png" alt="TRACE X" />
+      <span class="sr-only">TRACE X Engineering Studio</span>
+    </a>
+    <div class="landing-topnote"><span class="landing-live-dot"></span> INTERACTIVE GEOMETRY LAB</div>
+  </header>
+
+  <main class="landing-hero">
+    <section class="landing-copy">
+      <p class="landing-eyebrow"><span></span> ENGINEERING GRAPHICS, REIMAGINED</p>
+      <h1 id="landingTitle">See geometry.<br /><em>Think in 3D.</em></h1>
+      <p class="landing-description">Turn engineering drawing concepts into spatial understanding. Build, rotate and explore geometry in an interactive workspace.</p>
+      <div class="creator-note" aria-label="About the creator">
+        <div class="creator-note-mark" aria-hidden="true">AK</div>
+        <div class="creator-note-copy">
+          <span class="creator-note-eyebrow">A NOTE FROM THE CREATOR</span>
+          <strong>Ashwin Kumbhkar</strong>
+          <p>Hi, I’m Ashwin. I created this space to make engineering graphics easier to explore—connecting 2D drawing views with the 3D geometry behind them.</p>
+        </div>
+      </div>
+      <button id="enterPlayground" class="launch-button" type="button">
+        <span>ENTER 3D PLAYGROUND</span>
+        <span class="launch-arrow" aria-hidden="true">↗</span>
+      </button>
+      <div class="landing-feature-line" aria-label="Playground features">
+        <span>3D SOLIDS</span><i></i><span>PLANE PROJECTIONS</span><i></i><span>ORTHOGRAPHIC VIEWS</span>
+      </div>
+    </section>
+
+    <div class="landing-visual" aria-hidden="true">
+      <div class="visual-orbit orbit-one"></div>
+      <div class="visual-orbit orbit-two"></div>
+      <div class="visual-orbit orbit-three"></div>
+      <div class="visual-object-wrap">
+        <div class="visual-cube">
+          <span class="cube-face cube-front"></span>
+          <span class="cube-face cube-back"></span>
+          <span class="cube-face cube-right"></span>
+          <span class="cube-face cube-left"></span>
+          <span class="cube-face cube-top"></span>
+          <span class="cube-face cube-bottom"></span>
+        </div>
+        <div class="visual-cube-core"></div>
+      </div>
+      <span class="visual-point point-one"></span>
+      <span class="visual-point point-two"></span>
+      <span class="visual-point point-three"></span>
+      <span class="visual-coordinate coordinate-x">X <b>01</b></span>
+      <span class="visual-coordinate coordinate-y">Y <b>02</b></span>
+      <span class="visual-coordinate coordinate-z">Z <b>03</b></span>
+    </div>
+  </main>
+
+  <footer class="landing-footer">
+    <span>BUILT FOR CURIOUS MINDS</span>
+    <span>EXPLORE THE SPACE BETWEEN 2D &amp; 3D</span>
+  </footer>
+</section>
+
+<div id="playgroundApp" class="playground-app hidden">
+<header class="topbar">
+  <a class="brand" href="index.html" aria-label="TRACE X home"><img class="brand-logo" src="trace-x-logo.png" alt="TRACE X" /></a>
+  <div class="topbar-right"><span class="status-dot"></span><span class="status-text">GEOMETRY ENGINE READY</span><button id="openFeedback" class="topbar-feedback" type="button">FEEDBACK</button></div>
+</header>
+
+<main class="app-shell">
+  <aside class="left-panel">
+    <div class="panel-heading"><span class="eyebrow">OBJECT SETUP</span><h1>Build a model</h1><p>Enter the geometry and spatial conditions from your question.</p></div>
+
+    <label class="field-label" for="objectType">Object type</label>
+    <select id="objectType" class="control">
+      <option value="lamina">Plane lamina</option>
+      <option value="line">Line AB</option>
+      <option value="solid">3D Solid</option>
+    </select>
+
+    <section id="lineControls" class="control-group hidden">
+      <div class="section-rule"></div><div class="section-title">LINE AB · GEOMETRY</div>
+      <label class="field-label" for="lineDefinitionMode">Define line using</label>
+      <select id="lineDefinitionMode" class="control">
+        <option value="coordinates" selected>Independent endpoint coordinates</option>
+        <option value="angles">True length and HP/VP angles</option>
+      </select>
+      <div id="lineAngleFields" class="hidden">
+        <label class="field-label" for="lineAnchor">Keep endpoint fixed</label>
+        <select id="lineAnchor" class="control">
+          <option value="A" selected>Keep A fixed · calculate B</option>
+          <option value="B">Keep B fixed · calculate A</option>
+        </select>
+        <label class="field-label" for="lineLength">True length AB <span>mm</span></label>
+        <input id="lineLength" class="control" type="number" min="0.1" step="any" value="50" />
+        <label class="field-label" for="lineAngleHP">Angle with HP <span>°</span></label>
+        <input id="lineAngleHP" class="control" type="number" min="0" max="90" step="any" value="30" />
+        <label class="field-label" for="lineAngleVP">Angle with VP <span>°</span></label>
+        <input id="lineAngleVP" class="control" type="number" min="0" max="90" step="any" value="45" />
+        <div class="section-title">DIRECTION FROM A TO B</div>
+        <div class="line-direction-grid">
+          <label class="field-label" for="lineDirectionX">X direction<select id="lineDirectionX" class="control"><option value="1">+X</option><option value="-1">−X</option></select></label>
+          <label class="field-label" for="lineDirectionVP">VP direction<select id="lineDirectionVP" class="control"><option value="1">In front of VP</option><option value="-1">Towards VP</option></select></label>
+          <label class="field-label" for="lineDirectionHP">HP direction<select id="lineDirectionHP" class="control"><option value="1">Above HP</option><option value="-1">Towards HP</option></select></label>
+        </div>
+        <p class="field-hint">The two plane angles and true length determine the line's component magnitudes. Direction selectors choose the signs. Keep A or B fixed while the other endpoint is calculated.</p>
+      </div>
+      <div class="section-title">POINT A</div>
+      <label class="field-label" for="pointAX">A X-coordinate <span>mm</span></label>
+      <input id="pointAX" class="control" type="number" value="0" step="any" />
+      <label class="field-label" for="pointAY">A Y-coordinate · height above HP <span>mm</span></label>
+      <input id="pointAY" class="control" type="number" min="0" value="10" step="any" />
+      <label class="field-label" for="pointAZ">A Z-coordinate · distance in front of VP <span>mm</span></label>
+      <input id="pointAZ" class="control" type="number" min="0" value="30" step="any" />
+
+      <div class="section-rule"></div><div class="section-title">POINT B</div>
+      <label class="field-label" for="pointBX">B X-coordinate <span>mm</span></label>
+      <input id="pointBX" class="control" type="number" value="30" step="any" />
+      <label class="field-label" for="pointBY">B Y-coordinate · height above HP <span>mm</span></label>
+      <input id="pointBY" class="control" type="number" min="0" value="40" step="any" />
+      <label class="field-label" for="pointBZ">B Z-coordinate · distance in front of VP <span>mm</span></label>
+      <input id="pointBZ" class="control" type="number" min="0" value="72" step="any" />
+
+      <div class="section-rule"></div><div class="section-title">CALCULATED LINE DATA</div>
+      <div class="line-derived-readout"><span>True length AB</span><strong id="lineComputedLength">— mm</strong></div>
+      <div class="line-derived-readout"><span>Angle with HP</span><strong id="lineComputedHP">—°</strong></div>
+      <div class="line-derived-readout"><span>Angle with VP</span><strong id="lineComputedVP">—°</strong></div>
+      <p class="field-hint">A and B are independent. Moving either endpoint leaves the other fixed; length and both angles are recalculated from their coordinates.</p>
+    </section>
+
+    <section id="laminaControls" class="control-group">
+      <div class="section-rule"></div><div class="section-title">LAMINA SHAPE</div>
+      <label class="field-label" for="shapeType">Shape</label>
+      <select id="shapeType" class="control">
+        <option value="polygon">Regular polygon</option>
+        <option value="circle">Circle</option>
+      </select>
+      <div id="polygonFields">
+        <label class="field-label" for="sideCount">Number of sides (n)</label>
+        <input id="sideCount" class="control" type="number" min="3" max="20" step="1" value="5" />
+        <p class="field-hint">Examples: n = 3 triangle, 4 square, 5 pentagon, 6 hexagon, 7 heptagon.</p>
+        <label class="field-label" for="sideLength">Side length <span>mm</span></label>
+        <input id="sideLength" class="control" type="number" min="1" max="500" value="20" />
+        <label class="field-label" for="contactMode" id="laminaContactLabel">Contact with HP</label>
+        <select id="contactMode" class="control">
+          <option value="side">Rest on one side</option>
+          <option value="corner">Rest on one corner</option>
+        </select>
+      </div>
+      <div id="circleFields" class="hidden">
+        <label class="field-label" for="circleRadius">Radius <span>mm</span></label>
+        <input id="circleRadius" class="control" type="number" min="1" max="500" value="20" />
+        <label class="field-label" id="circleContactLabel">Contact with HP</label>
+        <div class="static-choice">Tangent point on circumference</div>
+        <p class="field-hint">A circle has no side or corner. It touches the selected reference plane at one tangent point.</p>
+      </div>
+      <label class="field-label" for="laminaSupportPlane">Support plane</label>
+      <select id="laminaSupportPlane" class="control">
+        <option value="HP" selected>Horizontal plane (HP)</option>
+        <option value="VP">Vertical plane (VP)</option>
+      </select>
+      <div class="section-rule"></div><div class="section-title">POSITION & INCLINATION</div>
+      <label id="angleVPFieldLabel" class="field-label" for="angleVP">
+  Base angle with VP <span>°</span>
+</label>
+
+<input
+  id="angleVP"
+  class="control"
+  type="number"
+  min="0"
+  max="90"
+  step="1"
+  value=""
+  placeholder="Enter final angle (0–90°)"
+/>
+
+<p class="field-hint" id="angleVPFieldHint">
+  Initial position: resting side AB is perpendicular to XY (90°). Enter the
+  required final angle here; for example, enter 60° and AB will rotate to 60°
+  with XY. Leave this field empty to keep the initial 90° position.
+</p>
+      <label id="angleHPFieldLabel" class="field-label" for="angleHP">Plane inclination to HP <span>°</span></label>
+      <input id="angleHP" class="control" type="number" min="0" max="90" value="30" />
+      <p class="field-hint" id="angleHPFieldHint">This angle inclines the plane about its selected HP support feature.</p>
+      <label class="field-label" for="distanceVP">Distance in front of VP <span>mm</span></label>
+      <input id="distanceVP" class="control" type="number" min="1" max="500" value="30" />
+      <label class="field-label" for="distanceHP">
+      Distance above HP
+      <span>mm</span>
+      </label>
+    <input
+      id="distanceHP"
+      type="number"
+      class="control"
+      value="0"
+      min="0"
+      step="1"
+    > 
+<p class="field-hint" id="laminaDistanceHint">
+  Minimum clearance of the lamina above HP and in front of VP.
+</p>
+      <label class="field-label" for="tiltDirection">Inclination direction</label>
+      <select id="tiltDirection" class="control"><option value="away-from-vp">Rises away from VP</option><option value="towards-vp" selected>Rises towards VP</option></select>
+      <p class="field-hint" id="laminaContactHint">The selected side, corner or circle tangent point remains on the chosen support plane.</p>
+    </section>
+    <section id="solidControls" class="control-group hidden">
+
+  <div class="section-rule"></div>
+  <div class="section-title">3D SOLID LIBRARY</div>
+
+  <label class="field-label" for="solidShape">Select solid</label>
+
+  <select id="solidShape" class="control">
+    <option value="cube">Cube</option>
+    <option value="cuboid">Cuboid</option>
+    <option value="cylinder">Cylinder</option>
+    <option value="cone">Cone</option>
+    <option value="prism">N-sided prism</option>
+    <option value="pyramid">N-sided pyramid</option>
+    <option value="tetrahedron">Tetrahedron</option>
+    <option value="octahedron">Octahedron</option>
+  </select>
+
+  <!-- CUBE -->
+
+  <div id="cubeFields">
+
+    <label class="field-label" for="cubeEdge">
+      Edge length <span>mm</span>
+    </label>
+
+    <input
+      id="cubeEdge"
+      class="control"
+      type="number"
+      min="1"
+      value="30"
+    />
+
+  </div>
+
+  <!-- CUBOID -->
+
+  <div id="cuboidFields" class="hidden">
+
+    <label class="field-label" for="cuboidLength">
+      Length <span>mm</span>
+    </label>
+
+    <input id="cuboidLength" class="control"
+      type="number" min="1" value="40" />
+
+    <label class="field-label" for="cuboidBreadth">
+      Breadth <span>mm</span>
+    </label>
+
+    <input id="cuboidBreadth" class="control"
+      type="number" min="1" value="30" />
+
+    <label class="field-label" for="cuboidHeight">
+      Height <span>mm</span>
+    </label>
+
+    <input id="cuboidHeight" class="control"
+      type="number" min="1" value="40" />
+
+  </div>
+
+  <!-- CYLINDER AND CONE -->
+
+  <div id="roundSolidFields" class="hidden">
+
+    <label class="field-label" for="solidRadius">
+      Radius <span>mm</span>
+    </label>
+
+    <input id="solidRadius" class="control"
+      type="number" min="1" value="20" />
+
+    <label class="field-label" for="solidHeight">
+      Height <span>mm</span>
+    </label>
+
+    <input id="solidHeight" class="control"
+      type="number" min="1" value="40" />
+
+  </div>
+
+  <!-- PRISM AND PYRAMID -->
+
+  <div id="polygonSolidFields" class="hidden">
+
+    <label class="field-label" for="solidSideCount">
+      Number of sides / corners (n)
+    </label>
+
+    <input id="solidSideCount" class="control"
+      type="number" min="3" max="32" step="1" value="6" />
+
+    <label class="field-label" for="solidSideLength">
+      Base side length <span>mm</span>
+    </label>
+
+    <input id="solidSideLength" class="control"
+      type="number" min="1" value="20" />
+
+    <label class="field-label" for="polygonSolidHeight">
+      Height <span>mm</span>
+    </label>
+
+    <input id="polygonSolidHeight" class="control"
+      type="number" min="1" value="40" />
+
+  </div>
+
+  <!-- TETRAHEDRON AND OCTAHEDRON -->
+
+  <div id="polyhedronFields" class="hidden">
+
+    <label class="field-label" for="polyhedronEdge">
+      Edge length <span>mm</span>
+    </label>
+
+    <input id="polyhedronEdge" class="control"
+      type="number" min="1" value="30" />
+
+  </div>
+
+  <div class="section-rule"></div>
+  <div class="section-title">POSITION & ORIENTATION</div>
+
+  <label class="field-label" for="solidReferencePlane">Support / rotation reference plane</label>
+  <select id="solidReferencePlane" class="control">
+    <option value="HP" selected>Horizontal plane (HP)</option>
+    <option value="VP">Vertical plane (VP)</option>
+  </select>
+
+  <label class="field-label" for="solidPlacementMode">
+    Positioning mode
+  </label>
+
+  <select id="solidPlacementMode" class="control">
+    <option value="free">Free positioning and rotation</option>
+    <option value="resting">Resting condition</option>
+  </select>
+
+  <label class="field-label" for="solidPositionX">
+    X position <span>mm</span>
+  </label>
+
+  <input id="solidPositionX" class="control"
+    type="number" value="0" />
+
+  <label class="field-label" for="solidDistanceVP">
+    Minimum distance from VP <span>mm</span>
+  </label>
+
+  <input id="solidDistanceVP" class="control"
+    type="number" min="0" value="30" />
+
+  <label class="field-label" for="solidDistanceHP">
+    Minimum clearance above HP <span>mm</span>
+  </label>
+
+  <input id="solidDistanceHP" class="control"
+    type="number" min="0" value="0" />
+
+  <!-- FREE ROTATION -->
+
+  <div id="solidFreeControls">
+
+    <div class="section-rule"></div>
+    <div class="section-title">ROTATION</div>
+
+    <label class="field-label" for="solidRotateX">
+      Rotation X <span>°</span>
+    </label>
+
+    <input id="solidRotateX" class="control"
+      type="number" value="0" />
+
+    <label class="field-label" for="solidRotateY">
+      Rotation Y <span>°</span>
+    </label>
+
+    <input id="solidRotateY" class="control"
+      type="number" value="0" />
+
+    <label class="field-label" for="solidRotateZ">
+      Rotation Z <span>°</span>
+    </label>
+
+    <input id="solidRotateZ" class="control"
+      type="number" value="0" />
+
+    <p class="field-hint" id="solidRotationHint">
+      HP reference: Y rotates around the lowest HP-side point. VP reference: X and Y stay on fixed global axes; Z rotates around a global-Z line through the nearest VP-side point.
+    </p>
+
+  </div>
+
+  <!-- RESTING CONDITIONS -->
+
+  <div id="solidRestControls" class="hidden">
+
+    <div class="section-rule"></div>
+    <div class="section-title">RESTING CONDITION</div>
+
+    <label class="field-label" for="solidRestCondition">
+      Contact feature
+    </label>
+
+    <select id="solidRestCondition" class="control">
+      <option value="base">Rest on base face</option>
+      <option value="face">Rest on a side face</option>
+      <option value="edge">Rest on an edge</option>
+      <option value="vertex">Rest on a vertex</option>
+    </select>
+
+    <label class="field-label" for="solidRestAngleHP">
+      Inclination with HP <span>°</span>
+    </label>
+    <input id="solidRestAngleHP" class="control"
+      type="number" min="0" max="89" step="any" value="0" />
+
+    <label class="field-label" for="solidRestAngleVP">
+      Angle with VP <span>°</span>
+    </label>
+    <input id="solidRestAngleVP" class="control"
+      type="number" min="0" max="90" step="any" value="0" />
+
+    <p class="field-hint" id="solidRestingHint">
+      Select the plane, then choose base, side face, edge or vertex contact.
+      HP uses the existing HP resting construction; VP aligns the selected
+      contact feature to VP and keeps the two plane clearances independent.
+    </p>
+
+  </div>
+
+    <div class="section-rule"></div>
+    <div class="section-title">SECTIONAL SOLID</div>
+    <label class="toggle-row section-enable-row"><span>Enable section cut</span><input id="sectionEnabled" type="checkbox" /></label>
+    <div id="sectionControls" class="hidden">
+      <label class="field-label" for="sectionReference">Cutting plane passes through</label>
+      <select id="sectionReference" class="control">
+        <option value="centroid" selected>Centroid of solid</option>
+        <option value="center">Geometric centre</option>
+        <option value="height-bottom">Specified height above bottom</option>
+        <option value="height-top">Specified distance below top</option>
+      </select>
+      <div id="sectionHeightField" class="hidden">
+        <label class="field-label" for="sectionHeight" id="sectionHeightLabel">Height <span>mm</span></label>
+        <input id="sectionHeight" class="control" type="number" min="0" step="any" value="15" />
+      </div>
+      <label class="field-label" for="sectionAngleHP">Cutting plane angle with HP <span>°</span></label>
+      <input id="sectionAngleHP" class="control" type="number" min="0" max="90" step="any" value="30" />
+      <label class="field-label" for="sectionAngleVP">Cutting plane angle with VP <span>°</span></label>
+      <input id="sectionAngleVP" class="control" type="number" min="0" max="90" step="any" value="90" />
+      <label class="field-label" for="sectionRiseX">Plane rises across X toward</label>
+      <select id="sectionRiseX" class="control">
+        <option value="1" selected>+X</option>
+        <option value="-1">−X</option>
+      </select>
+      <label class="field-label" for="sectionRiseVP">Plane rises relative to VP</label>
+      <select id="sectionRiseVP" class="control">
+        <option value="toward" selected>Toward VP</option>
+        <option value="away">Away from VP</option>
+      </select>
+      <label class="field-label" for="sectionRetainedSide">Retain which portion?</label>
+      <select id="sectionRetainedSide" class="control">
+        <option value="below" selected>Below the cutting plane</option>
+        <option value="above">Above the cutting plane</option>
+      </select>
+      <label class="toggle-row"><span>Show imaginary cutting plane</span><input id="sectionShowPlane" type="checkbox" checked /></label>
+      <label class="toggle-row"><span>Show section hatching</span><input id="sectionHatching" type="checkbox" checked /></label>
+      <p class="field-hint">Above/below refer to opposite sides of the inclined plane. Only the selected side is retained; use the preview plane to check its orientation.</p>
+    </div>
+
+</section>
+    <button id="resetButton" class="secondary-button full-width" type="button">Reset</button>
+    <div id="validationMessage" class="validation-message" role="status"></div>
+  </aside>
+
+  <section class="workspace">
+    <div class="workspace-toolbar">
+      <div><span class="eyebrow">VISUALIZATION</span><h2 id="workspaceTitle">3D spatial model</h2></div>
+      <div class="view-switch" role="tablist" aria-label="Workspace view">
+        <button class="view-tab active" id="tab3d" role="tab" aria-selected="true">3D MODEL</button>
+        <button class="view-tab" id="tabProjections" role="tab" aria-selected="false">2D PROJECTIONS</button>
+      </div>
+    </div>
+    <div id="sceneWorkspace" class="scene-workspace">
+      <div id="sceneContainer" class="scene-container">
+        <div class="scene-hud">
+          <div class="scene-hud-status">
+            <span class="hud-pill"><i class="hud-square hp"></i> HP</span>
+            <span class="hud-pill"><i class="hud-square vp"></i> VP</span>
+            <span class="hud-note">Drag to orbit · Scroll to zoom</span>
+          </div>
+          <div class="camera-presets" role="group" aria-label="Set camera view">
+            <button type="button" data-camera-view="front" aria-pressed="false">FRONT</button>
+            <button type="button" data-camera-view="back" aria-pressed="false">BACK</button>
+            <button type="button" data-camera-view="top" aria-pressed="false">TOP</button>
+            <button type="button" data-camera-view="bottom" aria-pressed="false">BOTTOM</button>
+            <button type="button" data-camera-view="left" aria-pressed="false">LEFT</button>
+            <button type="button" data-camera-view="right" aria-pressed="false">RIGHT</button>
+            <button type="button" data-camera-view="isometric" aria-pressed="false">ISO</button>
+          </div>
+          <div class="scene-hud-actions">
+            <button
+              id="skipIntroButton"
+              class="scene-icon-button intro-control hidden"
+              type="button"
+              title="Skip camera intro"
+              aria-label="Skip camera intro"
+            >SKIP INTRO</button>
+            <button
+              id="replayIntroButton"
+              class="scene-icon-button intro-control hidden"
+              type="button"
+              title="Replay camera intro"
+              aria-label="Replay camera intro"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 7v5h-5M4.9 9a7.5 7.5 0 1 1-.4 5" />
+              </svg>
+            </button>
+            <button
+              id="fullscreenCameraReset"
+              class="scene-icon-button fullscreen-only hidden"
+              type="button"
+              title="Reset camera to default view"
+              aria-label="Reset camera to default view"
+            >RESET CAM</button>
+            <button
+              id="fullscreenProjectionToggle"
+              class="scene-icon-button fullscreen-only hidden"
+              type="button"
+              aria-controls="projectionWorkspace"
+              aria-pressed="false"
+              title="Show 2D projections"
+              aria-label="Show 2D projections"
+            >SHOW 2D</button>
+            <button
+              id="fullscreenToggle"
+              class="scene-icon-button"
+              type="button"
+              aria-label="Enter fullscreen"
+              title="Enter fullscreen"
+              aria-pressed="false"
+            >
+              <svg class="fullscreen-enter-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5" />
+              </svg>
+              <svg class="fullscreen-exit-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M8 3v5H3M16 3v5h5M3 16h5v5M21 16h-5v5" />
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="axis-legend">
+    <span>X · HORIZONTAL</span>
+    <span>Y · ABOVE HP</span>
+    <span>Z · IN FRONT OF VP</span>
+        </div>
+
+        <div id="sceneLoading" class="scene-loading">Preparing 3D workspace…</div>
+      </div>
+      <aside id="fullscreenProjectionSlot" class="fullscreen-projections-slot" aria-label="Fullscreen 2D projections"></aside>
+    </div>
+    <div id="projectionWorkspace" class="projection-workspace hidden">
+      <div class="projection-heading"><div><span class="eyebrow">ORTHOGRAPHIC OUTPUT</span><h3>Views generated from the 3D model</h3></div><span class="projection-note">Same geometry · no independent redraw</span></div>
+      <div class="projection-grid">
+        <article class="projection-card"><div class="projection-card-head"><strong>PLAN</strong><span>Top view</span></div><div id="planView" class="projection-canvas"></div></article>
+        <article class="projection-card"><div class="projection-card-head"><strong>ELEVATION</strong><span>Front view</span></div><div id="elevationView" class="projection-canvas"></div></article>
+        <article class="projection-card"><div class="projection-card-head"><strong>SIDE VIEW</strong><span>Right-side view</span></div><div id="sideView" class="projection-canvas"></div></article>
+      </div>
+      <p class="projection-footnote">Clean orthographic outlines. Construction projectors and dimensions will be optional drawing overlays.</p>
+    </div>
+  </section>
+
+  <aside class="right-panel">
+    <div class="panel-heading compact"><span class="eyebrow">SCENE CONTROLS</span><h2>Reference planes</h2><p>Toggle each plane independently.</p></div>
+    <label class="toggle-row"><span><i class="plane-swatch hp"></i> Horizontal plane (HP)</span><input id="toggleHP" type="checkbox" checked /></label>
+    <label class="toggle-row"><span><i class="plane-swatch vp"></i> Vertical plane (VP)</span><input id="toggleVP" type="checkbox" checked /></label>
+    <label class="toggle-row"><span>Show coordinate axes</span><input id="toggleCoordinateAxes" type="checkbox" checked /></label>
+    <div class="section-rule"></div><div class="section-title">3D OBJECT PROJECTIONS</div>
+    <p class="field-hint">Display the object's orthographic outline directly on either reference plane.</p>
+    <label class="toggle-row"><span>Project onto HP</span><input id="projectObjectHP" type="checkbox" /></label>
+    <label class="toggle-row"><span>Project onto VP</span><input id="projectObjectVP" type="checkbox" /></label>
+    <label class="toggle-row"><span>Show perpendicular projectors</span><input id="showPerpendicularProjectors" type="checkbox" /></label>
+    <label id="imaginaryAxisToggleRow" class="toggle-row hidden"><span>Show rotation pivot axis</span><input id="toggleImaginaryAxis" type="checkbox" /></label>
+    <div class="section-rule"></div><div class="section-title">CAMERA</div>
+    <button id="homeCamera" class="secondary-button full-width" type="button">Reset camera</button>
+    <div class="section-rule"></div><div class="section-title">MODEL CHECK</div>
+    <div class="readout"><span>Object</span><strong id="readoutObject">Pentagon</strong></div>
+    <div class="readout"><span>Points</span><strong id="readoutPoints">5</strong></div>
+    <div class="readout"><span>Contact</span><strong id="readoutContact">Side AB</strong></div>
+    <div class="info-card"><strong>Coordinate convention</strong><p>HP: y = 0<br>VP: z = 0<br>Positive y: above HP<br>Positive z: in front of VP</p></div>
+  </aside>
+</main>
+</div>
+
+<dialog id="feedbackDialog" class="feedback-dialog">
+  <form id="feedbackForm" class="feedback-form" method="dialog">
+    <div class="feedback-heading"><div><span class="eyebrow">HELP IMPROVE TRACE X</span><h2>Send feedback</h2></div><button id="closeFeedback" class="feedback-close" type="button" aria-label="Close feedback">×</button></div>
+    <label class="field-label" for="feedbackType">Feedback type</label>
+    <select id="feedbackType" name="category" class="control" required>
+      <option value="Bug report">Bug report</option>
+      <option value="Feature request">Feature request</option>
+      <option value="General feedback">General feedback</option>
+    </select>
+    <label class="field-label" for="feedbackName">Your name (optional)</label>
+    <input id="feedbackName" name="name" class="control" type="text" placeholder="Enter your name" autocomplete="name" maxlength="80" />
+    <fieldset class="rating-field" aria-label="Rate TRACE X" required>
+      <legend class="field-label">Your rating</legend>
+      <div class="star-rating" role="radiogroup" aria-label="Rate TRACE X from 1 to 5 stars">
+        <input type="radio" id="rating1" name="rating" value="1" required /><label for="rating1" title="1 star">★</label>
+        <input type="radio" id="rating2" name="rating" value="2" /><label for="rating2" title="2 stars">★</label>
+        <input type="radio" id="rating3" name="rating" value="3" /><label for="rating3" title="3 stars">★</label>
+        <input type="radio" id="rating4" name="rating" value="4" /><label for="rating4" title="4 stars">★</label>
+        <input type="radio" id="rating5" name="rating" value="5" /><label for="rating5" title="5 stars">★</label>
+      </div>
+    </fieldset>
+    <label class="field-label" for="feedbackMessage">Message</label>
+    <textarea id="feedbackMessage" name="message" class="control feedback-message" rows="5" required placeholder="Describe the issue or idea…"></textarea>
+    <label class="field-label" for="feedbackEmail">Email (optional)</label>
+    <input id="feedbackEmail" name="email" class="control" type="email" placeholder="you@example.com" />
+    <div id="feedbackStatus" class="feedback-status" role="status">Please don't include passwords or other sensitive information.</div>
+    <div class="feedback-actions"><button id="cancelFeedback" class="secondary-button" type="button">Cancel</button><button class="primary-button" type="submit">Submit feedback</button></div>
+    <nav class="feedback-contact" aria-label="Contact TRACE-X">
+      <a class="feedback-contact-link" href="mailto:3dtracex@gmail.com" aria-label="Email TRACE-X" title="Email TRACE-X">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="2.5" y="4.5" width="19" height="15" rx="2.2"></rect>
+          <path d="m3.5 6 8.5 6.5L20.5 6"></path>
+        </svg>
+      </a>
+      <a class="feedback-contact-link" href="https://www.instagram.com/_tracex/" target="_blank" rel="noopener noreferrer" aria-label="TRACE-X on Instagram" title="Instagram">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <rect x="3" y="3" width="18" height="18" rx="5"></rect>
+          <circle cx="12" cy="12" r="4"></circle>
+          <circle class="instagram-dot" cx="17.5" cy="6.8" r="1"></circle>
+        </svg>
+      </a>
+    </nav>
+  </form>
+</dialog>
+<script type="module" src="main.js"></script>
+</body>
+</html>

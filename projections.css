@@ -1,0 +1,13 @@
+.projection-workspace { flex: 1; min-height: 570px; padding: 18px; border: 1px solid #263448; border-radius: 12px; background: #0e1520; }
+.projection-heading { display: flex; justify-content: space-between; align-items: end; gap: 15px; margin-bottom: 18px; }
+.projection-heading h3 { margin-bottom: 0; font-size: 15px; }
+.projection-note, .projection-card-head span { color: var(--muted); font: 9px var(--mono); }
+.projection-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.projection-card { min-width: 0; overflow: hidden; border: 1px solid #2b394d; border-radius: 9px; background: #f4f6f9; color: #152033; }
+.projection-card-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-bottom: 1px solid #d9e0e9; background: #e9edf3; }
+.projection-card-head strong { font: 10px var(--mono); letter-spacing: 1px; }
+.projection-card-head span { color: #64748b; }
+.projection-canvas { height: 300px; padding: 8px; }
+.projection-canvas svg { width: 100%; height: 100%; display: block; }
+.projection-footnote { margin: 14px 0 0; color: var(--muted); font-size: 10px; line-height: 1.6; }
+@media (max-width: 950px) { .projection-grid { grid-template-columns: 1fr; } .projection-canvas { height: 260px; } .projection-heading { align-items: flex-start; flex-direction: column; } }

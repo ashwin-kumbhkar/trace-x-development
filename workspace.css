@@ -1,0 +1,756 @@
+.app-shell { display: grid; grid-template-columns: 252px minmax(0,1fr) 220px; min-height: calc(100vh - 68px); }
+.left-panel, .right-panel { min-width: 0; padding: 22px 18px; background: var(--panel); }
+.left-panel { border-right: 1px solid var(--line); }
+.right-panel { border-left: 1px solid var(--line); }
+.workspace { min-width: 0; display: flex; flex-direction: column; padding: 20px; }
+.workspace-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 15px; }
+.workspace-toolbar h2 { margin-bottom: 0; font-size: 17px; }
+.view-switch { display: flex; gap: 4px; padding: 4px; border: 1px solid var(--line); border-radius: 8px; background: #101722; }
+.view-tab { padding: 8px 11px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: 10px var(--mono); cursor: pointer; }
+.view-tab.active { background: #293149; color: #fff; }
+.scene-workspace { flex: 1; min-height: 570px; }
+.scene-container { position: relative; width: 100%; height: 100%; min-height: 570px; overflow: hidden; border: 1px solid #263448; border-radius: 12px; background: radial-gradient(ellipse at 50% 43%, #192538 0%, #0d1420 68%); }
+.scene-container canvas { display: block; width: 100%; height: 100%; }
+.scene-hud { position: absolute; z-index: 2; top: 15px; left: 15px; display: flex; align-items: center; gap: 7px; pointer-events: none; }
+.hud-pill { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid #35445a; border-radius: 6px; background: #0d1521cc; color: #dce5f2; font: 10px var(--mono); }
+.hud-square { width: 7px; height: 7px; border-radius: 2px; }
+.hud-square.hp { background: #56bfd0; }.hud-square.vp { background: #a28cff; }
+.hud-note { margin-left: 8px; color: #8190a5; font: 9px var(--mono); }
+.axis-legend { position: absolute; right: 16px; bottom: 14px; display: flex; gap: 10px; color: #8794a8; font: 10px var(--mono); pointer-events: none; }
+.scene-loading { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-size: 12px; pointer-events: none; }
+.hidden { display: none !important; }
+
+/* Coordinate axis legend */
+
+.axis-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  max-width: min(95%, 480px);
+}
+
+.axis-legend span {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: rgba(8, 14, 25, 0.85);
+  color: #dce5f2;
+}
+
+@media (max-width: 700px) { .workspace { padding: 14px; } .workspace-toolbar { align-items: flex-start; flex-direction: column; } .scene-workspace, .scene-container { min-height: 440px; } .hud-note { display: none; } }
+
+
+/* Camera preset shortcuts. These change the camera orientation without
+   disabling OrbitControls, so manual rotation and zoom remain available. */
+.scene-hud {
+  right: 14px;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.scene-hud-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.camera-presets {
+  display: flex;
+  max-width: 62%;
+  gap: 3px;
+  overflow-x: auto;
+  padding: 3px;
+  border: 1px solid rgba(105, 124, 154, .34);
+  border-radius: 7px;
+  background: rgba(8, 14, 25, .88);
+  pointer-events: auto;
+  scrollbar-width: none;
+}
+
+.camera-presets::-webkit-scrollbar { display: none; }
+
+.camera-presets button {
+  flex: 0 0 auto;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: #aeb9cc;
+  cursor: pointer;
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: .45px;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+
+.camera-presets button:hover,
+.camera-presets button:focus-visible {
+  border-color: rgba(161, 145, 255, .45);
+  background: rgba(141, 131, 255, .15);
+  color: #fff;
+  outline: none;
+}
+
+.camera-presets button.active {
+  border-color: rgba(161, 145, 255, .5);
+  background: rgba(141, 131, 255, .22);
+  color: #fff;
+}
+
+@media (max-width: 700px) {
+  .scene-hud { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .scene-hud-status { width: 100%; }
+  .camera-presets { max-width: 100%; }
+  .camera-presets button { min-height: 24px; padding: 0 7px; font-size: 8px; }
+}
+
+
+/* Fullscreen 3D review mode with an optional, movable orthographic panel. */
+.scene-hud-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  pointer-events: auto;
+}
+
+.scene-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 34px;
+  min-height: 32px;
+  padding: 0 9px;
+  border: 1px solid rgba(105, 124, 154, .42);
+  border-radius: 7px;
+  background: rgba(8, 14, 25, .92);
+  color: #e7edf7;
+  cursor: pointer;
+  font: 9px 'DM Mono', monospace;
+  letter-spacing: .45px;
+  white-space: nowrap;
+  transition: background .16s ease, border-color .16s ease, color .16s ease;
+}
+
+.scene-icon-button:hover,
+.scene-icon-button:focus-visible {
+  border-color: rgba(161, 145, 255, .65);
+  background: rgba(141, 131, 255, .2);
+  color: #fff;
+  outline: none;
+}
+
+.scene-icon-button svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fullscreen-exit-icon { display: none; }
+.scene-workspace.fullscreen-active .fullscreen-enter-icon { display: none; }
+.scene-workspace.fullscreen-active .fullscreen-exit-icon { display: block; }
+.fullscreen-projections-slot { display: none; min-width: 0; }
+
+.scene-workspace.fullscreen-active {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  flex-direction: row;
+  gap: 14px;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  padding: 14px;
+  background: #090e16;
+  box-sizing: border-box;
+}
+
+.scene-workspace.fullscreen-active .scene-container {
+  flex: 1 1 0;
+  width: auto;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 12px;
+}
+
+.scene-workspace.fullscreen-active .scene-hud {
+  right: 14px;
+  align-items: flex-start;
+}
+
+.scene-workspace.fullscreen-active .camera-presets {
+  max-width: none;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projections-slot {
+  display: none;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+
+.scene-workspace.fullscreen-active.has-projections .fullscreen-projections-slot {
+  display: flex;
+  flex: 0 0 min(38vw, 470px);
+  min-width: 270px;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projection-panel {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+  box-sizing: border-box;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-heading {
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-heading h3 {
+  font-size: 13px;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-note,
+.scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-footnote {
+  display: none;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-grid {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-canvas {
+  height: clamp(135px, 22vh, 205px);
+}
+
+.scene-workspace.fullscreen-active .fullscreen-only { display: inline-flex !important; }
+.scene-workspace.fullscreen-active .scene-hud-actions { margin-left: auto; }
+
+@media (max-width: 760px) {
+  .scene-workspace.fullscreen-active {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    overflow: hidden;
+  }
+
+  .scene-workspace.fullscreen-active .scene-container {
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    min-width: 0;
+    aspect-ratio: 3 / 5;
+  }
+
+  /* The 3D canvas gets roughly three quarters of the usable phone height;
+     the projection dock gets the remaining quarter and stays at the bottom. */
+  .scene-workspace.fullscreen-active.has-projections {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(148px, 1fr);
+    gap: 8px;
+  }
+
+  .scene-workspace.fullscreen-active.has-projections .scene-container {
+    grid-row: 1;
+    flex: none;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projections-slot {
+    display: none;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  .scene-workspace.fullscreen-active.has-projections .fullscreen-projections-slot {
+    display: flex;
+    grid-row: 2;
+    flex: none;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0 6px 2px;
+    overflow: hidden;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-heading,
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-note,
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-footnote {
+    display: none;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-grid {
+    display: grid;
+    flex: 0 0 auto;
+    width: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: 6px;
+    margin: 0;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-card {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    width: 100%;
+    height: auto;
+    align-self: end;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-card-head {
+    flex: 0 0 auto;
+    min-height: 18px;
+    padding: 3px 4px;
+    align-items: center;
+    flex-direction: row;
+    justify-content: center;
+    gap: 3px;
+    white-space: nowrap;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-card-head strong {
+    font-size: 8px;
+    letter-spacing: .45px;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-card-head span {
+    display: none;
+  }
+
+  .scene-workspace.fullscreen-active .fullscreen-projection-panel .projection-canvas {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1 / 1;
+    min-height: 0;
+    padding: 3px;
+    box-sizing: border-box;
+  }
+
+  .scene-workspace.fullscreen-active .scene-hud {
+    flex-wrap: wrap;
+  }
+
+  .scene-workspace.fullscreen-active .scene-hud-status {
+    width: auto;
+  }
+}
+
+@media (max-width: 520px) {
+  .scene-workspace.fullscreen-active .scene-hud {
+    top: 8px;
+    left: 8px;
+    right: 8px;
+    gap: 5px;
+  }
+
+  .scene-workspace.fullscreen-active .hud-note { display: none; }
+  .scene-workspace.fullscreen-active .camera-presets { max-width: 100%; }
+  .scene-workspace.fullscreen-active .camera-presets button { padding: 0 6px; }
+  .scene-workspace.fullscreen-active .scene-icon-button { min-height: 29px; }
+}
+
+
+body.trace-fullscreen-mode { overflow: hidden; }
+
+/* Camera reveal controls: the skip action is visible during the intro, and
+   the compact replay icon appears after the camera has settled. */
+#skipIntroButton {
+  border-color: rgba(169, 156, 255, .62);
+  background: rgba(42, 38, 78, .95);
+  color: #f3f0ff;
+}
+
+#skipIntroButton:hover,
+#skipIntroButton:focus-visible {
+  border-color: rgba(195, 185, 255, .9);
+  background: rgba(79, 67, 132, .96);
+}
+
+#replayIntroButton {
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+}
+
+@media (max-width: 520px) {
+  #skipIntroButton {
+    min-height: 29px;
+    padding: 0 7px;
+    font-size: 8px;
+  }
+}
+
+
+/* Read-only geometry values calculated from independently positioned endpoints. */
+.line-derived-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  margin-top: 5px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: rgba(12, 19, 30, .55);
+  color: var(--muted);
+  font-size: 11px;
+}
+.line-derived-readout strong {
+  color: var(--text, #e7edf7);
+  font: 11px 'DM Mono', monospace;
+}
+
+/* TRACE X 2.2.7 additions */
+.topbar-feedback {
+  padding: 7px 10px;
+  border: 1px solid rgba(120, 224, 176, .38);
+  border-radius: 6px;
+  background: rgba(120, 224, 176, .08);
+  color: #a9f0d0;
+  cursor: pointer;
+  font: 9px var(--mono);
+  letter-spacing: .5px;
+}
+.topbar-feedback:hover { background: rgba(120, 224, 176, .16); }
+.line-direction-grid { display: grid; grid-template-columns: 1fr; gap: 4px; }
+.line-direction-grid .field-label { margin-top: 3px; }
+.control:disabled { opacity: .58; cursor: not-allowed; }
+.section-enable-row { margin: 4px 0 10px; }
+.feedback-dialog {
+  width: min(440px, calc(100vw - 28px));
+  max-width: none;
+  padding: 0;
+  border: 1px solid #34445c;
+  border-radius: 14px;
+  background: #111b29;
+  color: #eaf0f8;
+  box-shadow: 0 24px 90px rgba(0,0,0,.55);
+}
+.feedback-dialog::backdrop { background: rgba(3,8,15,.72); backdrop-filter: blur(4px); }
+.feedback-form { display: grid; gap: 10px; padding: 22px; }
+.feedback-heading { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 4px; }
+.feedback-heading h2 { margin: 5px 0 0; font-size: 20px; }
+.feedback-close { width: 30px; height: 30px; border: 1px solid #35445a; border-radius: 7px; background: #192638; color: #dce5f2; font-size: 21px; cursor: pointer; }
+.feedback-message { min-height: 110px; resize: vertical; font: inherit; font-size: 13px; line-height: 1.5; }
+.feedback-status { color: #9eacc0; font-size: 11px; line-height: 1.5; }
+.feedback-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
+.feedback-actions button { min-height: 36px; padding-inline: 13px; }
+.feedback-contact {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding-top: 11px;
+  margin-top: 2px;
+  border-top: 1px solid rgba(151, 164, 192, .14);
+}
+.feedback-contact-link {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1px solid #35445a;
+  border-radius: 8px;
+  background: #192638;
+  color: #aebbd0;
+  transition: color .16s ease, border-color .16s ease, background .16s ease, transform .16s ease;
+}
+.feedback-contact-link:hover,
+.feedback-contact-link:focus-visible {
+  border-color: rgba(169, 156, 255, .62);
+  background: rgba(141, 131, 255, .13);
+  color: #d0c9ff;
+  transform: translateY(-1px);
+}
+.feedback-contact-link:focus-visible { outline: 2px solid rgba(169, 156, 255, .65); outline-offset: 3px; }
+.feedback-contact-link svg { display: block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.feedback-contact-link .instagram-dot { fill: currentColor; stroke: none; }
+.primary-button { border: 1px solid #77dcb3; border-radius: 7px; background: #78e0b0; color: #0c1a18; font: 600 11px var(--mono); cursor: pointer; }
+.primary-button:disabled { opacity: .55; cursor: wait; }
+@media (max-width: 700px) {
+  .topbar-feedback { padding: 6px 8px; }
+  .line-direction-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 520px) {
+  .topbar { padding-inline: 12px; }
+  .topbar-right { gap: 5px; }
+  .topbar-right .status-text { display: none; }
+  .topbar-feedback { font-size: 8px; padding: 6px 7px; }
+}
+
+
+/*
+   Independent setup scrolling with a natural centre/right page flow.
+   Keep the original desktop columns (252px / flexible viewport / 220px).
+   The left panel stays in the viewport and scrolls internally; the 3D
+   workspace and right panel remain ordinary grid items, so they move together
+   with the document when the right-side content is scrolled.
+*/
+@media (min-width: 981px) {
+  body.playground-active .app-shell {
+    display: grid !important;
+    grid-template-columns: 252px minmax(0, 1fr) 220px !important;
+    grid-template-rows: auto;
+    width: 100%;
+    height: auto;
+    min-height: calc(100vh - 68px);
+    min-height: calc(100dvh - 68px);
+    align-items: start;
+  }
+
+  body.playground-active .left-panel {
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    min-width: 0;
+    width: auto;
+    height: calc(100vh - 68px);
+    height: calc(100dvh - 68px);
+    max-height: calc(100vh - 68px);
+    max-height: calc(100dvh - 68px);
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+    scrollbar-color: #34445b transparent;
+  }
+
+  body.playground-active .workspace {
+    grid-column: 2;
+    grid-row: 1;
+    align-self: start;
+    min-width: 0;
+    width: auto;
+    height: auto;
+    min-height: 0;
+    padding: 20px;
+    overflow: visible;
+  }
+
+  /* The 3D canvas follows the left panel's full content height, not the
+     panel's visible scrollport height. The value is measured from scrollHeight
+     in main.js and deliberately uses a custom property so fullscreen sizing
+     can continue to override the normal document-flow height. */
+  body.playground-active .scene-workspace:not(.fullscreen-active) {
+    flex: 0 0 auto;
+    min-width: 0;
+    min-height: 570px;
+    height: var(--left-panel-content-height, 570px);
+  }
+
+  body.playground-active .scene-container {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+  }
+
+  body.playground-active .right-panel {
+    grid-column: 3;
+    grid-row: 1;
+    align-self: start;
+    min-width: 0;
+    min-height: 0;
+    width: auto;
+    height: auto;
+    overflow: visible;
+  }
+
+  body.playground-active .left-panel::-webkit-scrollbar { width: 7px; }
+  body.playground-active .left-panel::-webkit-scrollbar-thumb {
+    border-radius: 8px;
+    background: #34445b;
+  }
+}
+
+/* Tablet: keep the original two-column width relationship. The right panel
+   sits below the 3D viewer in normal page flow, while the left controls remain
+   independently scrollable. */
+@media (min-width: 701px) and (max-width: 980px) {
+  body.playground-active .app-shell {
+    display: grid !important;
+    grid-template-columns: 220px minmax(0, 1fr) !important;
+    grid-template-rows: auto auto;
+    height: auto;
+    min-height: calc(100vh - 68px);
+    min-height: calc(100dvh - 68px);
+    align-items: start;
+  }
+
+  body.playground-active .left-panel {
+    grid-column: 1;
+    grid-row: 1;
+    position: sticky;
+    top: 0;
+    align-self: start;
+    width: auto;
+    height: calc(100vh - 68px);
+    height: calc(100dvh - 68px);
+    max-height: calc(100vh - 68px);
+    max-height: calc(100dvh - 68px);
+    min-height: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: thin;
+  }
+
+  body.playground-active .workspace {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    width: auto;
+    height: calc(100vh - 68px);
+    height: calc(100dvh - 68px);
+    min-height: 570px;
+    padding: 14px;
+  }
+
+  body.playground-active .scene-workspace {
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+
+  body.playground-active .scene-container {
+    height: 100%;
+    min-height: 0;
+  }
+
+  body.playground-active .right-panel {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+/* Mobile: restore the original natural page flow. The setup panel is not
+   sticky or independently scrollable, and the 3D viewer moves with the page. */
+@media (max-width: 700px) {
+  body.playground-active .app-shell {
+    display: flex !important;
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    min-height: calc(100vh - 68px);
+  }
+
+  body.playground-active .left-panel {
+    position: static;
+    z-index: auto;
+    width: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow: visible;
+    overscroll-behavior-y: auto;
+  }
+
+  body.playground-active .workspace {
+    width: 100%;
+    min-height: 0;
+    height: auto;
+    padding: 10px;
+  }
+
+  body.playground-active .scene-workspace,
+  body.playground-active .scene-container {
+    min-height: 440px;
+    height: auto;
+  }
+
+  /* OrbitControls normally captures all touch gestures on its canvas.
+     Allow vertical page scrolling on mobile while keeping horizontal drags
+     available for orbit interaction. */
+  body.playground-active #sceneContainer canvas {
+    touch-action: pan-y !important;
+  }
+
+  body.playground-active .right-panel {
+    width: 100%;
+    display: block;
+    height: auto;
+    overflow: visible;
+  }
+}
+
+/* Five-star feedback rating */
+.rating-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rating-field legend { padding: 0; }
+.star-rating { display: inline-flex; flex-direction: row-reverse; justify-content: flex-end; gap: 5px; }
+.star-rating input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.star-rating label { color: #596579; font-size: 27px; line-height: 1; cursor: pointer; transition: color .15s ease, transform .15s ease; }
+.star-rating label:hover, .star-rating label:hover ~ label, .star-rating input:checked ~ label { color: #f5c451; }
+.star-rating label:hover { transform: scale(1.08); }
+.star-rating input:focus-visible + label { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 3px; }
+
+
+/* Keep mobile fullscreen sizing stronger than the normal mobile page-flow
+   rules above. The 3D/projection split must use the actual viewport height. */
+@media (max-width: 700px) {
+  body.playground-active .scene-workspace.fullscreen-active {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    padding: 8px;
+    box-sizing: border-box;
+    overflow: hidden;
+  }
+
+  body.playground-active .scene-workspace.fullscreen-active.has-projections {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(148px, 1fr);
+    gap: 8px;
+  }
+
+  body.playground-active .scene-workspace.fullscreen-active:not(.has-projections) {
+    display: flex;
+    flex-direction: column;
+  }
+}
