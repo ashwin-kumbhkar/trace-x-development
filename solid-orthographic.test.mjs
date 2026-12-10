@@ -36,6 +36,48 @@ function dot(a, b) {
   return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
+function multiplyMatrices(a, b) {
+  return a.map((row, rowIndex) => b[0].map((_, columnIndex) =>
+    row.reduce((sum, value, innerIndex) => sum + value * b[innerIndex][columnIndex], 0)
+  ));
+}
+
+function rotationY(angle) {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [[c, 0, s], [0, 1, 0], [-s, 0, c]];
+}
+
+function rotationZ(angle) {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [[c, -s, 0], [s, c, 0], [0, 0, 1]];
+}
+
+function assertMatrixClose(actual, expected, message) {
+  for (let row = 0; row < 3; row += 1) {
+    for (let column = 0; column < 3; column += 1) {
+      assert.ok(Math.abs(actual[row][column] - expected[row][column]) < 1e-10,
+        `${message} (row ${row}, column ${column})`);
+    }
+  }
+}
+
+// The legacy-to-engineering conversion swaps Y and Z. This reflection has
+// determinant -1, so active right-hand rotation signs reverse under mapping.
+const swapYZ = [[1, 0, 0], [0, 0, 1], [0, 1, 0]];
+const matrixAngle = 0.37;
+assertMatrixClose(
+  multiplyMatrices(multiplyMatrices(swapYZ, rotationY(matrixAngle)), swapYZ),
+  rotationZ(-matrixAngle),
+  "Legacy +Y rotation must map to the opposite-signed engineering Z rotation"
+);
+assertMatrixClose(
+  multiplyMatrices(multiplyMatrices(swapYZ, rotationZ(matrixAngle)), swapYZ),
+  rotationY(-matrixAngle),
+  "Legacy +Z rotation must map to the opposite-signed engineering Y rotation"
+);
+
 function average(points) {
   return points.reduce((sum, p) => ({
     x: sum.x + p.x / points.length,
@@ -123,37 +165,6 @@ const side = cuboid.vertices.map(point => projectPoint(point, "side"));
 assert.ok(Math.abs(bounds(plan, "x").span - 40) < EPS && Math.abs(bounds(plan, "y").span - 30) < EPS, "Top view must show X-Z footprint");
 assert.ok(Math.abs(bounds(elevation, "x").span - 40) < EPS && Math.abs(bounds(elevation, "y").span - 50) < EPS, "Front view must show X-Y elevation");
 assert.ok(Math.abs(bounds(side, "x").span - 30) < EPS && Math.abs(bounds(side, "y").span - 50) < EPS, "Right-side view must show Z-Y profile");
-
-// The engineering conversion swaps legacy Y/Z and reverses handedness.
-const identityMatrix = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
-const coordinateSwap = [[1, 0, 0], [0, 0, 1], [0, 1, 0]];
-const multiply3 = (a, b) => a.map(row => b[0].map((_, column) =>
-  row.reduce((sum, value, index) => sum + value * b[index][column], 0)
-));
-const rotationMatrix = (axis, angle) => {
-  const c = Math.cos(angle), s = Math.sin(angle);
-  if (axis === "y") return [[c, 0, s], [0, 1, 0], [-s, 0, c]];
-  return [[c, -s, 0], [s, c, 0], [0, 0, 1]];
-};
-const assertMatrixNear = (actual, expected, label) => actual.forEach((row, i) =>
-  row.forEach((value, j) => assert.ok(
-    Math.abs(value - expected[i][j]) < 1e-10,
-    label + ": matrix entry (" + i + "," + j + ") is incorrect"
-  ))
-);
-assertMatrixNear(
-  multiply3(multiply3(coordinateSwap, rotationMatrix("y", 0.37)), coordinateSwap),
-  rotationMatrix("z", -0.37),
-  "Legacy Y maps to engineering negative Z"
-);
-assertMatrixNear(
-  multiply3(multiply3(coordinateSwap, rotationMatrix("z", 0.37)), coordinateSwap),
-  rotationMatrix("y", -0.37),
-  "Legacy Z maps to engineering negative Y"
-);
-assertMatrixNear(multiply3(coordinateSwap, coordinateSwap), identityMatrix,
-  "The coordinate swap is its own inverse");
-console.log("PASS: legacy/engineering rotation matrices verify the handedness-reversing Y/Z swap.");
 
 // Resting and angled solids retain the requested datum clearances.
 for (const restingCondition of ["base", "face", "edge", "vertex"]) {
@@ -300,28 +311,34 @@ for (const [solidShape, dimensions] of cases) {
   }
 }
 
-// Angled VP resting must preserve both independent datum clearances for
-// every solid type and every selected contact feature, not just one prism.
+// Angled VP resting preserves both independent datum clearances for every
+// compatible contact configuration. Some smooth curved solids cannot keep
+// the automatically selected base-ring edge/vertex as a left-right VP hinge;
+// those combinations must fail visibly instead of penetrating VP.
 for (const [solidShape, dimensions] of cases) {
   for (const restingCondition of ["base", "face", "edge", "vertex"]) {
-    let angledResting;
-    try {
-      angledResting = toEngineeringCoordinateModel(createSolid({
-        solidShape,
-        ...dimensions,
-        placementMode: "resting",
-        restingCondition,
-        supportPlane: "VP",
-        restingAngleHP: 13,
-        restingAngleVP: 21,
-        distanceFromVP: 7,
-        distanceFromHP: 11
-      }));
-    } catch (error) {
-      assert.match(error.message, /contact (edge|face).*incompatible|no boundary hinge/,
-        solidShape + " VP " + restingCondition + ": incompatible hinge must be reported");
+    const buildAngled = () => toEngineeringCoordinateModel(createSolid({
+      solidShape,
+      ...dimensions,
+      placementMode: "resting",
+      restingCondition,
+      supportPlane: "VP",
+      restingAngleHP: 13,
+      restingAngleVP: 21,
+      distanceFromVP: 7,
+      distanceFromHP: 11
+    }));
+    const incompatibleAutomaticContact =
+      (solidShape === "cylinder" || solidShape === "cone") &&
+      (restingCondition === "edge" || restingCondition === "vertex");
+
+    if (incompatibleAutomaticContact) {
+      assert.throws(buildAngled, /cannot preserve the requested inclination without the solid passing through VP/,
+        `${solidShape} angled VP ${restingCondition}: incompatible hinge must be reported`);
       continue;
     }
+
+    const angledResting = buildAngled();
     assert.ok(
       Math.abs(bounds(angledResting.vertices, "z").min - 7) < EPS,
       `${solidShape} angled VP ${restingCondition}: VP clearance changed`
@@ -330,6 +347,10 @@ for (const [solidShape, dimensions] of cases) {
       Math.abs(bounds(angledResting.vertices, "y").min - 11) < EPS,
       `${solidShape} angled VP ${restingCondition}: HP clearance changed`
     );
+    assert.ok(angledResting.vertices.every(point => point.z >= 7 - EPS),
+      `${solidShape} angled VP ${restingCondition}: solid must not penetrate VP`);
+    assert.ok(angledResting.vertices.every(point => point.y >= 11 - EPS),
+      `${solidShape} angled VP ${restingCondition}: solid must not penetrate HP`);
     assertOutwardFaceWinding(angledResting, `${solidShape} angled VP ${restingCondition}`);
   }
 }
@@ -733,10 +754,16 @@ console.log("PASS: Independent HP/VP projection overlays, optional perpendicular
 // overlay is scoped to solid mode; contact links expose actions but do not
 // print the email address as visible copy.
 const htmlSource = await readFile(new URL("./index.html", import.meta.url), "utf8");
-assert.match(htmlSource, /id="solidRestAngleVP"[^>]*min="-89" max="89"/,
-  "VP inclination input must accept signed angles");
 const mainSource = await readFile(new URL("./main.js", import.meta.url), "utf8");
 assert.match(htmlSource, /id="toggleCoordinateAxes" type="checkbox" checked/);
+assert.match(htmlSource, /id="solidRestAngleHP"[^>]*min="-89" max="89"/,
+  "HP angle input must accept signed values");
+assert.match(htmlSource, /id="solidRestAngleVP"[^>]*min="-89" max="89"/,
+  "VP angle input must accept signed values");
+assert.ok(mainSource.includes("Positive VP inclination moves the right side away from VP"),
+  "The VP resting hint must explain positive inclination moving the right side away from VP");
+assert.ok(mainSource.includes("negative VP inclination moves the left side away from VP"),
+  "The VP resting hint must explain negative inclination moving the left side away from VP");
 assert.match(htmlSource, /id="imaginaryAxisToggleRow" class="toggle-row hidden"/);
 assert.ok(mainSource.includes('$("imaginaryAxisToggleRow").classList.toggle("hidden", !solid);'));
 assert.ok(!mainSource.includes("syncVPPlaneAnglePair"), "VP angle controls must not be coupled by a complementary-angle rule");
@@ -767,7 +794,8 @@ console.log("PASS: coordinate-axis toggle, solid-only pivot-axis toggle, and ico
 const cameraSource = await readFile(new URL("./camera.js", import.meta.url), "utf8");
 const sceneSource = await readFile(new URL("./scene.js", import.meta.url), "utf8");
 assert.match(cameraSource, /DEFAULT_FRONT_OFFSET = \{ x: 0, y: 24\.2, z: 123\.2 \}/);
-assert.match(cameraSource, /TRANSITION_DURATION = 800/);
+assert.match(cameraSource, /TRANSITION_DURATION = 800/,
+  "Camera presets should use the smoother 800 ms transition");
 assert.match(cameraSource, /RESET_TRANSITION_DURATION = 450/);
 assert.match(cameraSource, /1 - Math\.pow\(1 - progress, 3\)/);
 assert.ok(sceneSource.includes('resetCamera: () => rig.reset({ animate: true })'),
@@ -959,19 +987,38 @@ try {
       Math.abs(testRig.camera.up.z - up[2]) < 1e-8, `${view} must have the correct screen-up direction`);
   }
 
+  // Start this transition from the default perspective camera so the test
+  // covers the perspective-to-orthographic handoff as well as easing.
+  testRig.reset({ animate: false });
   globalThis.window = { matchMedia: () => ({ matches: false }) };
+  const presetTarget = testRig.controls.target.clone();
   const beforeSmoothPreset = testRig.camera.position.clone();
+  assert.equal(testRig.camera.isOrthographicCamera, false,
+    "Default/reset camera should remain perspective before selecting a preset");
   assert.equal(testRig.setView("front"), true);
+  assert.equal(testRig.camera.isOrthographicCamera, true,
+    "Selecting a named preset should switch to an orthographic camera");
   assert.equal(rafQueue.size, 1, "A camera preset should animate when reduced motion is off");
   advanceCameraFrame(3000);
   advanceCameraFrame(3400);
   assert.ok(testRig.camera.position.distanceTo(beforeSmoothPreset) > 0,
     "Camera preset should move smoothly between frames");
-  assert.equal(testRig.isTransitioning(), true,
-    "An 800 ms camera preset should remain in transition at 400 ms");
+  assert.equal(rafQueue.size, 1,
+    "The 800 ms preset transition should still be active after 400 ms");
   advanceCameraFrame(3800);
-  assert.equal(rafQueue.size, 0, "Camera preset animation should finish cleanly");
-  assert.equal(testRig.camera.isOrthographicCamera, true);
+  assert.equal(rafQueue.size, 0, "Camera preset animation should finish after 800 ms");
+  assert.equal(testRig.isTransitioning(), false, "Camera preset should report a completed transition");
+  assert.ok(testRig.controls.target.distanceTo(presetTarget) < 1e-8,
+    "Camera preset transition should preserve its target");
+  const finalFrontDirection = testRig.camera.position.clone().addScaledVector(presetTarget, -1).normalize();
+  assert.ok(Math.abs(finalFrontDirection.x) < 1e-8 &&
+    Math.abs(finalFrontDirection.y) < 1e-8 &&
+    Math.abs(finalFrontDirection.z - 1) < 1e-8,
+    "Completed Front transition must end at the exact +Z direction");
+  assert.ok(Math.abs(testRig.camera.up.x) < 1e-8 &&
+    Math.abs(testRig.camera.up.y - 1) < 1e-8 &&
+    Math.abs(testRig.camera.up.z) < 1e-8,
+    "Completed Front transition must end with engineering +Y screen-up");
 } finally {
   if (savedRaf === undefined) delete globalThis.requestAnimationFrame;
   else globalThis.requestAnimationFrame = savedRaf;
@@ -980,7 +1027,7 @@ try {
   if (savedWindow === undefined) delete globalThis.window;
   else globalThis.window = savedWindow;
 }
-console.log("PASS: camera presets use an 800 ms transition; reset retains its 450 ms ease-out, wider framing, reduced-motion fallback, and manual cancellation.");
+console.log("PASS: camera reset uses a 450 ms ease-out, wider default framing, reduced-motion fallback, and immediate manual-interaction cancellation.");
 
 
 // Polygonal prisms and pyramids automatically align one deterministic base
@@ -1073,23 +1120,27 @@ console.log("PASS: automatic XY base-edge alignment for even/odd prisms and pyra
 
 // Signed HP inclination: positive raises the right side and negative raises
 // the left side, measured against the same solid's neutral resting pose.
+// The current smooth cylinder/cone base-ring edge/vertex definitions do not
+// provide a compatible depth-axis hinge; those cases must report the conflict.
 for (const [solidShape, dimensions] of cases) {
   for (const restingCondition of ["base", "face", "edge", "vertex"]) {
     const common = {
       solidShape, ...dimensions, placementMode: "resting", restingCondition,
       supportPlane: "HP", restingAngleVP: 0, positionX: 0,
-      distanceFromVP: 30, distanceFromHP: 0
+      distanceFromVP: 30, distanceFromHP: 6
     };
     const neutral = toEngineeringCoordinateModel(createSolid({ ...common, restingAngleHP: 0 }));
     for (const angle of [30, -30]) {
-      let inclined;
-      try {
-        inclined = toEngineeringCoordinateModel(createSolid({ ...common, restingAngleHP: angle }));
-      } catch (error) {
-        assert.match(error.message, /contact (edge|face).*incompatible|no boundary hinge/,
-          solidShape + "/" + restingCondition + ": incompatible HP hinge must be reported");
+      const buildInclined = () => toEngineeringCoordinateModel(createSolid({ ...common, restingAngleHP: angle }));
+      const incompatibleAutomaticContact =
+        (solidShape === "cylinder" || solidShape === "cone") &&
+        (restingCondition === "edge" || restingCondition === "vertex");
+      if (incompatibleAutomaticContact) {
+        assert.throws(buildInclined, /cannot preserve the requested inclination without the solid passing through HP/,
+          `${solidShape}/${restingCondition}: incompatible HP hinge must be reported`);
         continue;
       }
+      const inclined = buildInclined();
       const extremeIndex = neutral.vertices.reduce((bestIndex, point, index, points) =>
         angle > 0
           ? (point.x > points[bestIndex].x ? index : bestIndex)
@@ -1097,80 +1148,52 @@ for (const [solidShape, dimensions] of cases) {
       const heightChange = inclined.vertices[extremeIndex].y - neutral.vertices[extremeIndex].y;
       assert.ok(heightChange > EPS,
         `${solidShape}/${restingCondition}: HP angle ${angle} must lift the requested side`);
-      assert.ok(Math.abs(bounds(inclined.vertices, "y").min) < EPS,
-        `${solidShape}/${restingCondition}: signed HP inclination must retain HP contact`);
-      assert.ok(Math.min(...inclined.vertices.map(point => point.y)) >= -EPS,
-        solidShape + "/" + restingCondition + ": HP inclination must not penetrate HP");
-      if (restingCondition === "vertex") {
-        const contactPoint = inclined.vertices[inclined.contact.indices[0]];
-        assert.ok(inclined.rotationPivot &&
-          Math.hypot(
-            inclined.rotationPivot.x - contactPoint.x,
-            inclined.rotationPivot.y - contactPoint.y,
-            inclined.rotationPivot.z - contactPoint.z
-          ) < EPS,
-        "HP vertex resting must preserve the selected contact vertex as the pivot");
-      } else {
-        const contactVertices = inclined.contact.indices.map(index => inclined.vertices[index]);
-        const hingeSide = contactVertices.reduce((best, point) =>
-          !best || (angle > 0 ? point.x < best.x : point.x > best.x) ? point : best,
-        null);
-        assert.ok(Math.abs(hingeSide.y) < EPS,
-          "HP " + restingCondition + " inclination must keep the sign-selected hinge on HP");
-      }
+      assert.ok(Math.abs(bounds(inclined.vertices, "y").min - 6) < EPS,
+        `${solidShape}/${restingCondition}: signed HP inclination must retain the requested HP clearance`);
+      assert.ok(inclined.vertices.every(point => point.y >= 6 - EPS),
+        `${solidShape}/${restingCondition}: HP inclination must not penetrate HP`);
+      assert.ok(inclined.rotationPivot && Math.abs(inclined.rotationPivot.y - 6) < EPS,
+        `${solidShape}/${restingCondition}: HP hinge must remain at the requested HP clearance`);
     }
   }
 }
-console.log("PASS: signed HP inclination moves the requested side where compatible and reports incompatible hinges.");
-assert.throws(() => createSolid({
-  solidShape: "cube", edgeLength: 30, placementMode: "resting",
-  restingCondition: "edge", supportPlane: "HP", restingAngleHP: 20
-}), /selected contact edge is incompatible/,
-"An incompatible selected HP contact edge must be reported without changing the resting condition");
+console.log("PASS: signed HP inclination, correct side lift, contact-plane preservation, and explicit incompatible-contact errors.");
 
-// VP inclination uses legacy +Z (engineering -Y), with the sign verified
-// from actual engineering Z coordinates after the Y/Z coordinate conversion.
-for (const restingCondition of ["base", "face", "vertex"]) {
-  const common = {
-    solidShape: "cube", edgeLength: 30, placementMode: "resting",
-    restingCondition, supportPlane: "VP", restingAngleHP: 0,
-    distanceFromVP: 0, distanceFromHP: 0
-  };
-  const neutral = toEngineeringCoordinateModel(createSolid({ ...common, restingAngleVP: 0 }));
-  for (const angle of [25, -25]) {
-    const inclined = toEngineeringCoordinateModel(createSolid({ ...common, restingAngleVP: angle }));
-    const extremeIndex = neutral.vertices.reduce((bestIndex, point, index, points) =>
-      angle > 0
-        ? (point.x > points[bestIndex].x ? index : bestIndex)
-        : (point.x < points[bestIndex].x ? index : bestIndex), 0);
-    assert.ok(inclined.vertices[extremeIndex].z - neutral.vertices[extremeIndex].z > EPS,
-      "VP angle " + angle + " must move the requested side away from VP in engineering Z");
-    assert.ok(Math.abs(bounds(inclined.vertices, "z").min) < EPS,
-      "VP angle " + angle + " must retain VP contact without penetration");
-    assert.ok(Math.min(...inclined.vertices.map(point => point.z)) >= -EPS,
-      "VP inclination must not penetrate VP");
-    if (restingCondition === "vertex") {
-      const contactPoint = inclined.vertices[inclined.contact.indices[0]];
-      assert.ok(inclined.rotationPivot &&
-        Math.hypot(
-          inclined.rotationPivot.x - contactPoint.x,
-          inclined.rotationPivot.y - contactPoint.y,
-          inclined.rotationPivot.z - contactPoint.z
-        ) < EPS,
-      "VP vertex resting must preserve the selected contact vertex as the pivot");
-    } else {
-      const contactVertices = inclined.contact.indices.map(index => inclined.vertices[index]);
-      const hingeSide = contactVertices.reduce((best, point) =>
-        !best || (angle > 0 ? point.x < best.x : point.x > best.x) ? point : best,
-      null);
-      assert.ok(Math.abs(hingeSide.z) < EPS,
-        "VP " + restingCondition + " inclination must keep the sign-selected hinge on VP");
+// Signed VP inclination: positive moves the right side away from VP and
+// negative moves the left side away, as seen from the Front camera.
+for (const [solidShape, dimensions] of cases) {
+  for (const restingCondition of ["base", "face", "edge", "vertex"]) {
+    const common = {
+      solidShape, ...dimensions, placementMode: "resting", restingCondition,
+      supportPlane: "VP", restingAngleHP: 0, positionX: 0,
+      distanceFromVP: 7, distanceFromHP: 11
+    };
+    const neutral = toEngineeringCoordinateModel(createSolid({ ...common, restingAngleVP: 0 }));
+    for (const angle of [30, -30]) {
+      const buildInclined = () => toEngineeringCoordinateModel(createSolid({ ...common, restingAngleVP: angle }));
+      const incompatibleAutomaticContact =
+        (solidShape === "cylinder" || solidShape === "cone") &&
+        (restingCondition === "edge" || restingCondition === "vertex");
+      if (incompatibleAutomaticContact) {
+        assert.throws(buildInclined, /cannot preserve the requested inclination without the solid passing through VP/,
+          `${solidShape}/${restingCondition}: incompatible VP hinge must be reported`);
+        continue;
+      }
+      const inclined = buildInclined();
+      const extremeIndex = neutral.vertices.reduce((bestIndex, point, index, points) =>
+        angle > 0
+          ? (point.x > points[bestIndex].x ? index : bestIndex)
+          : (point.x < points[bestIndex].x ? index : bestIndex), 0);
+      const depthChange = inclined.vertices[extremeIndex].z - neutral.vertices[extremeIndex].z;
+      assert.ok(depthChange > EPS,
+        `${solidShape}/${restingCondition}: VP angle ${angle} must move the requested side away from VP`);
+      assert.ok(Math.abs(bounds(inclined.vertices, "z").min - 7) < EPS,
+        `${solidShape}/${restingCondition}: signed VP inclination must retain the requested VP clearance`);
+      assert.ok(inclined.vertices.every(point => point.z >= 7 - EPS),
+        `${solidShape}/${restingCondition}: VP inclination must not penetrate VP`);
+      assert.ok(inclined.rotationPivot && Math.abs(inclined.rotationPivot.z - 7) < EPS,
+        `${solidShape}/${restingCondition}: VP hinge must remain at the requested VP clearance`);
     }
   }
 }
-assert.throws(() => createSolid({
-  solidShape: "cube", edgeLength: 30, placementMode: "resting",
-  restingCondition: "edge", supportPlane: "VP", restingAngleVP: 20
-}), /selected contact edge is incompatible/,
-"An incompatible selected VP contact edge must be reported without changing the resting condition");
-console.log("PASS: signed VP inclination moves the requested side away from VP while preserving actual engineering contact.");
+console.log("PASS: signed VP inclination moves the requested side away from VP, preserves VP contact, and reports incompatible contact geometry.");

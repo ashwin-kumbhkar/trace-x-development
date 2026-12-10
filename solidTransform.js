@@ -110,14 +110,47 @@ function rotateAroundDisplayedY(point, pivot, angle) {
 }
 
 function rotateForHPInclination(point, pivot, angle) {
-  // Engineering +Z maps to legacy +Y with reversed handedness. Thus HP
-  // positive (engineering +theta about +Z) is legacy -theta about +Y.
+  // Inclination is about the displayed depth axis (legacy Y). A positive
+  // angle raises +X (the viewer's right); a negative angle raises -X.
+  // The selected support-side pivot remains fixed on HP.
   return rotateAroundLegacyY(point, pivot, -angle);
 }
 
+function getHPInclinationPivot(vertices, contact, angle, supportPlane) {
+  const indices = contact?.indices?.length
+    ? contact.indices
+    : vertices.map((_, index) => index);
+  const candidates = indices.map(index => vertices[index]);
+  let supportCandidates = candidates;
+  if (supportPlane === "HP") {
+    const minHeight = Math.min(...candidates.map(point => point.z));
+    const scaleForTolerance = Math.max(1, ...candidates.map(point => Math.abs(point.z)));
+    const tolerance = scaleForTolerance * 1e-8;
+    supportCandidates = candidates.filter(point =>
+      Math.abs(point.z - minHeight) <= tolerance
+    );
+  }
+  const extremeX = supportCandidates.reduce((extreme, point) => {
+    if (extreme === null) return point.x;
+    return angle >= 0 ? Math.min(extreme, point.x) : Math.max(extreme, point.x);
+  }, null);
+  const extremeCandidates = supportCandidates.filter(point =>
+    Math.abs(point.x - extremeX) <= 1e-8 * Math.max(1, Math.abs(extremeX))
+  );
+  // On VP the support face is vertical, so its extreme-X edge has both a
+  // lower and upper endpoint. Use the upper endpoint as the front-view pivot;
+  // this gives the intended right-up / left-up swing instead of the opposite.
+  const pivot = extremeCandidates.reduce((best, point) =>
+    !best || point.z > best.z ? point : best, null
+  );
+  if (!pivot) throw new Error("Could not determine the HP inclination support pivot.");
+  return { ...pivot };
+}
+
 function rotateForVPInclination(point, pivot, angle) {
-  // Engineering -Y maps to legacy +Z after the handedness-reversing swap.
-  // Positive VP inclination therefore uses legacy +Z and moves +X away from VP.
+  // Engineering VP inclination is a left/right turn about engineering +Y.
+  // With the legacy Y/Z swap, positive user angle is positive rotation about
+  // legacy +Z. This moves points on the viewer's right farther from VP.
   const dx = point.x - pivot.x;
   const dy = point.y - pivot.y;
   const c = Math.cos(angle);
@@ -129,66 +162,44 @@ function rotateForVPInclination(point, pivot, angle) {
   };
 }
 
-function getInclinationPivot(vertices, faces, contact, condition, support, angle, plane) {
-  const axisCoordinate = plane === "HP" ? "y" : "z";
-  const normalCoordinate = plane === "HP" ? "z" : "y";
-  const requestedAxis = plane === "HP" ? "legacy Y" : "legacy Z";
-  let pivotIndices;
-
-  if (condition === "vertex") {
-    pivotIndices = contact.indices;
-  } else {
-    let edgeIndices;
-    if (condition === "edge") {
-      edgeIndices = [contact.indices];
-    } else {
-      const face = faces[condition === "base" ? support.baseFaceIndex : support.sideFaceIndex];
-      if (!face?.length) throw new Error("The selected contact face is unavailable.");
-      edgeIndices = face.map((index, position) => [index, face[(position + 1) % face.length]]);
-    }
-
-    const scaleForTolerance = Math.max(1, ...vertices.flatMap(point =>
-      [Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)]
-    ));
-    const tolerance = scaleForTolerance * 1e-7;
-    const compatible = edgeIndices.filter(([aIndex, bIndex]) => {
-      const a = vertices[aIndex];
-      const b = vertices[bIndex];
-      if (!a || !b || Math.abs(b[axisCoordinate] - a[axisCoordinate]) <= tolerance) return false;
-      return ["x", "y", "z"].every(key => key === axisCoordinate ||
-        Math.abs(b[key] - a[key]) <= tolerance);
-    });
-
-    if (condition === "edge") {
-      if (!compatible.length) {
-        throw new Error(`The selected contact edge is incompatible with ${plane} inclination about ${requestedAxis}.`);
-      }
-      pivotIndices = compatible[0];
-    } else {
-      if (!compatible.length) {
-        throw new Error(`The selected contact face has no boundary hinge compatible with ${plane} inclination about ${requestedAxis}.`);
-      }
-      const side = angle > 0 ? "left" : "right";
-      compatible.sort((edgeA, edgeB) => {
-        const centerA = (vertices[edgeA[0]].x + vertices[edgeA[1]].x) / 2;
-        const centerB = (vertices[edgeB[0]].x + vertices[edgeB[1]].x) / 2;
-        const difference = side === "left" ? centerA - centerB : centerB - centerA;
-        return Math.abs(difference) > tolerance ? difference :
-          Math.min(...edgeA) - Math.min(...edgeB);
-      });
-      pivotIndices = compatible[0];
-    }
+function getVPInclinationPivot(vertices, contact, angle) {
+  const indices = contact?.indices?.length
+    ? contact.indices
+    : vertices.map((_, index) => index);
+  const candidates = indices
+    .map(index => vertices[index])
+    .filter(Boolean);
+  if (!candidates.length) {
+    throw new Error("Could not determine the VP inclination contact pivot.");
   }
 
-  if (!pivotIndices?.length) throw new Error("Could not determine the selected contact pivot.");
-  const pivot = { ...vertices[pivotIndices[0]] };
-  if (condition === "edge" || condition === "base" || condition === "face") {
-    const end = vertices[pivotIndices[1]];
-    if (!end || Math.abs(end[normalCoordinate] - pivot[normalCoordinate]) > 1e-7) {
-      throw new Error(`The selected ${condition} contact cannot form a hinge on ${plane}.`);
-    }
+  // The VP inclination axis is legacy +Z (engineering +Y). The axis must
+  // pass through the selected contact feature, and the user-facing sign
+  // determines which side becomes the hinge: left for positive, right for
+  // negative. Do not first filter by depth; the selected contact feature may
+  // be a face/edge resting on HP, where its depth varies but all points still
+  // belong to the same HP contact plane.
+  const scaleForTolerance = Math.max(1, ...candidates.flatMap(point =>
+    [Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)]
+  ));
+  const tolerance = scaleForTolerance * 1e-8;
+  const extremeX = candidates.reduce((extreme, point) =>
+    angle >= 0 ? Math.min(extreme, point.x) : Math.max(extreme, point.x),
+    candidates[0].x
+  );
+  const extremeCandidates = candidates.filter(point =>
+    Math.abs(point.x - extremeX) <= tolerance
+  );
+
+  // Points sharing X and legacy Y lie on the same vertical hinge axis.
+  // Choose the lowest legacy-Z coordinate for a stable, repeatable readout.
+  const pivot = extremeCandidates.reduce((best, point) =>
+    !best || point.z < best.z ? point : best, null
+  );
+  if (!pivot) {
+    throw new Error("Could not determine a stable VP inclination contact pivot.");
   }
-  return { pivot, indices: pivotIndices };
+  return { ...pivot };
 }
 
 function rotateAroundLegacyX(point, angle) {
@@ -594,6 +605,8 @@ export function transformSolidModel(model, options = {}) {
 
   let contact = null;
   let contactLabel = "Free 3D placement";
+  let restingPlaneOffset = null;
+  let restingPlaneKey = null;
 
   if (placementMode === "free" && (
     (supportPlane === "HP" && Math.abs(rotationY) > EPSILON) ||
@@ -655,12 +668,28 @@ export function transformSolidModel(model, options = {}) {
         : alignReferenceEdgeToVP(vertices, referenceEdge);
     }
 
+    // Capture the actual selected contact feature's plane before inclination.
+    // The model may still be positioned away from the global origin here; the
+    // final datum translation will place this plane at the requested clearance.
+    restingPlaneKey = isVP ? "y" : "z";
+    const contactPlaneValues = feature.contact.indices.map(index =>
+      vertices[index]?.[restingPlaneKey]
+    ).filter(Number.isFinite);
+    if (!contactPlaneValues.length) {
+      throw new Error(`Could not locate the selected ${supportPlane} contact feature.`);
+    }
+    const contactPlaneMin = Math.min(...contactPlaneValues);
+    const contactPlaneMax = Math.max(...contactPlaneValues);
+    const contactScale = Math.max(1, ...contactPlaneValues.map(Math.abs));
+    const contactTolerance = contactScale * 1e-7;
+    if (contactPlaneMax - contactPlaneMin > contactTolerance) {
+      throw new Error(`The selected ${restingCondition} feature is not aligned with ${supportPlane}.`);
+    }
+    restingPlaneOffset = (contactPlaneMin + contactPlaneMax) / 2;
+
     if (!isVP) {
       if (Math.abs(restingAngleHP) > EPSILON) {
-        const { pivot } = getInclinationPivot(
-          vertices, model.faces, feature.contact, restingCondition,
-          model.support, restingAngleHP, "HP"
-        );
+        const pivot = getHPInclinationPivot(vertices, feature.contact, restingAngleHP, supportPlane);
         vertices = vertices.map(point =>
           rotateForHPInclination(point, pivot, restingAngleHP * RAD)
         );
@@ -669,24 +698,19 @@ export function transformSolidModel(model, options = {}) {
       }
 
       if (Math.abs(restingAngleVP) > EPSILON) {
-        // This is the independent VP angle while HP remains the selected
-        // support: rotate in plan about the vertical through an HP contact.
-        const lowestHP = Math.min(...vertices.map(point => point.z));
-        const tolerance = Math.max(1, ...vertices.map(point => Math.abs(point.z))) * 1e-8;
-        const pivotIndex = vertices.findIndex(point => Math.abs(point.z - lowestHP) <= tolerance);
-        const pivot = { ...vertices[Math.max(0, pivotIndex)] };
+        const pivot = getVPInclinationPivot(vertices, feature.contact, restingAngleVP);
         vertices = vertices.map(point =>
-          rotateAroundDisplayedY(point, pivot, -restingAngleVP * RAD)
+          rotateForVPInclination(point, pivot, restingAngleVP * RAD)
         );
         rotationPivot = pivot;
-        rotationAxis = "VP-angle-about-HP-contact";
+        rotationAxis = "VP-inclination-vertical";
       }
     } else {
+      // Apply the VP inclination first. It establishes the contact line on VP;
+      // the subsequent HP rotation is about legacy Y and therefore leaves the
+      // VP-normal coordinate unchanged.
       if (Math.abs(restingAngleVP) > EPSILON) {
-        const { pivot } = getInclinationPivot(
-          vertices, model.faces, feature.contact, restingCondition,
-          model.support, restingAngleVP, "VP"
-        );
+        const pivot = getVPInclinationPivot(vertices, feature.contact, restingAngleVP);
         vertices = vertices.map(point =>
           rotateForVPInclination(point, pivot, restingAngleVP * RAD)
         );
@@ -695,20 +719,7 @@ export function transformSolidModel(model, options = {}) {
       }
 
       if (Math.abs(restingAngleHP) > EPSILON) {
-        // Preserve the independent HP angle while VP is the selected support.
-        const indices = feature.contact.indices;
-        const extremeX = indices.reduce((extreme, index) => {
-          const x = vertices[index].x;
-          return extreme === null
-            ? x
-            : restingAngleHP > 0 ? Math.min(extreme, x) : Math.max(extreme, x);
-        }, null);
-        const candidates = indices.map(index => vertices[index]).filter(point =>
-          Math.abs(point.x - extremeX) <= 1e-8 * Math.max(1, Math.abs(extremeX))
-        );
-        const pivot = { ...candidates.reduce((best, point) =>
-          !best || point.z > best.z ? point : best, null
-        ) };
+        const pivot = getHPInclinationPivot(vertices, feature.contact, restingAngleHP, supportPlane);
         vertices = vertices.map(point =>
           rotateForHPInclination(point, pivot, restingAngleHP * RAD)
         );
@@ -725,7 +736,7 @@ export function transformSolidModel(model, options = {}) {
       vertex: "Vertex reference"
     };
     if (isVP) {
-      const hasInclination = Math.abs(restingAngleHP) > EPSILON || restingAngleVP > EPSILON;
+      const hasInclination = Math.abs(restingAngleHP) > EPSILON || Math.abs(restingAngleVP) > EPSILON;
       const vpStatus = distanceFromVP > EPSILON
         ? `/ VP clearance ${distanceFromVP} mm`
         : (hasInclination ? "/ nearest-point contact" : "on VP");
@@ -738,8 +749,26 @@ export function transformSolidModel(model, options = {}) {
     }
   }
 
-  // Apply independent datum clearances only after all rotations. This keeps
-  // the requested minimum distance from each plane correct simultaneously.
+  // Do not use a global clearance shift to hide penetration through the
+  // selected resting plane. Compare against the selected contact feature's
+  // own plane (before datum translation), not the world origin: the contact
+  // feature can be offset from zero until the final placement step.
+  if (placementMode === "resting" && restingPlaneKey && Number.isFinite(restingPlaneOffset)) {
+    const supportScale = Math.max(1, ...vertices.map(point => Math.abs(point[restingPlaneKey])));
+    const supportTolerance = supportScale * 1e-7;
+    const minimumSignedDistance = Math.min(...vertices.map(point =>
+      point[restingPlaneKey] - restingPlaneOffset
+    ));
+    if (minimumSignedDistance < -supportTolerance) {
+      throw new Error(
+        `The selected ${supportPlane} contact cannot preserve the requested inclination without the solid passing through ${supportPlane}. Choose a compatible resting feature or angle.`
+      );
+    }
+  }
+
+  // Apply independent datum clearances only after the selected support plane
+  // has been verified. Offsets along the support-plane normal retain the
+  // contact at the requested clearance without concealing penetration.
   const minY = Math.min(...vertices.map(point => point.y)); // VP is legacy Y=0
   const minZ = Math.min(...vertices.map(point => point.z)); // HP is legacy Z=0
   const centerX = vertices.reduce((sum, point) => sum + point.x, 0) / vertices.length;
