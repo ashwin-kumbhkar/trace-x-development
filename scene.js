@@ -36,14 +36,13 @@ export function createScene(THREE, container) {
     const height = container.clientHeight;
     if (!width || !height) return;
 
-    rig.camera.aspect = width / height;
-    rig.camera.updateProjectionMatrix();
+    rig.resize(width, height);
     renderer.setSize(width, height);
   }
 
   function animate() {
     requestAnimationFrame(animate);
-    rig.controls.update();
+    if (!rig.isTransitioning()) rig.controls.update();
     renderer.render(scene, rig.camera);
   }
 
@@ -52,7 +51,7 @@ export function createScene(THREE, container) {
   return {
     scene,
     renderer,
-    camera: rig.camera,
+    get camera() { return rig.camera; },
     controls: rig.controls,
     resetCamera: () => rig.reset({ animate: true }),
     setCameraView: rig.setView,

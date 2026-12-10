@@ -109,6 +109,88 @@ function rotateAroundDisplayedY(point, pivot, angle) {
   };
 }
 
+function rotateForHPInclination(point, pivot, angle) {
+  // Engineering +Z maps to legacy +Y with reversed handedness. Thus HP
+  // positive (engineering +theta about +Z) is legacy -theta about +Y.
+  return rotateAroundLegacyY(point, pivot, -angle);
+}
+
+function rotateForVPInclination(point, pivot, angle) {
+  // Engineering -Y maps to legacy +Z after the handedness-reversing swap.
+  // Positive VP inclination therefore uses legacy +Z and moves +X away from VP.
+  const dx = point.x - pivot.x;
+  const dy = point.y - pivot.y;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return {
+    x: pivot.x + dx * c - dy * s,
+    y: pivot.y + dx * s + dy * c,
+    z: point.z
+  };
+}
+
+function getInclinationPivot(vertices, faces, contact, condition, support, angle, plane) {
+  const axisCoordinate = plane === "HP" ? "y" : "z";
+  const normalCoordinate = plane === "HP" ? "z" : "y";
+  const requestedAxis = plane === "HP" ? "legacy Y" : "legacy Z";
+  let pivotIndices;
+
+  if (condition === "vertex") {
+    pivotIndices = contact.indices;
+  } else {
+    let edgeIndices;
+    if (condition === "edge") {
+      edgeIndices = [contact.indices];
+    } else {
+      const face = faces[condition === "base" ? support.baseFaceIndex : support.sideFaceIndex];
+      if (!face?.length) throw new Error("The selected contact face is unavailable.");
+      edgeIndices = face.map((index, position) => [index, face[(position + 1) % face.length]]);
+    }
+
+    const scaleForTolerance = Math.max(1, ...vertices.flatMap(point =>
+      [Math.abs(point.x), Math.abs(point.y), Math.abs(point.z)]
+    ));
+    const tolerance = scaleForTolerance * 1e-7;
+    const compatible = edgeIndices.filter(([aIndex, bIndex]) => {
+      const a = vertices[aIndex];
+      const b = vertices[bIndex];
+      if (!a || !b || Math.abs(b[axisCoordinate] - a[axisCoordinate]) <= tolerance) return false;
+      return ["x", "y", "z"].every(key => key === axisCoordinate ||
+        Math.abs(b[key] - a[key]) <= tolerance);
+    });
+
+    if (condition === "edge") {
+      if (!compatible.length) {
+        throw new Error(`The selected contact edge is incompatible with ${plane} inclination about ${requestedAxis}.`);
+      }
+      pivotIndices = compatible[0];
+    } else {
+      if (!compatible.length) {
+        throw new Error(`The selected contact face has no boundary hinge compatible with ${plane} inclination about ${requestedAxis}.`);
+      }
+      const side = angle > 0 ? "left" : "right";
+      compatible.sort((edgeA, edgeB) => {
+        const centerA = (vertices[edgeA[0]].x + vertices[edgeA[1]].x) / 2;
+        const centerB = (vertices[edgeB[0]].x + vertices[edgeB[1]].x) / 2;
+        const difference = side === "left" ? centerA - centerB : centerB - centerA;
+        return Math.abs(difference) > tolerance ? difference :
+          Math.min(...edgeA) - Math.min(...edgeB);
+      });
+      pivotIndices = compatible[0];
+    }
+  }
+
+  if (!pivotIndices?.length) throw new Error("Could not determine the selected contact pivot.");
+  const pivot = { ...vertices[pivotIndices[0]] };
+  if (condition === "edge" || condition === "base" || condition === "face") {
+    const end = vertices[pivotIndices[1]];
+    if (!end || Math.abs(end[normalCoordinate] - pivot[normalCoordinate]) > 1e-7) {
+      throw new Error(`The selected ${condition} contact cannot form a hinge on ${plane}.`);
+    }
+  }
+  return { pivot, indices: pivotIndices };
+}
+
 function rotateAroundLegacyX(point, angle) {
   // Legacy X is also the public/global X axis.
   const c = Math.cos(angle);
@@ -323,7 +405,7 @@ function getReferenceEdgeIndices(vertices, faces, condition, contact, support) {
   return null;
 }
 
-function alignReferenceEdgeToVP(vertices, edgeIndices) {
+function alignReferenceEdgeToVP(vertices, edgeIndices, orientation = "parallel") {
   if (!edgeIndices || edgeIndices.length < 2) return vertices;
   const [aIndex, bIndex] = edgeIndices;
   const a = vertices[aIndex];
@@ -335,12 +417,13 @@ function alignReferenceEdgeToVP(vertices, edgeIndices) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   if (Math.hypot(dx, dy) < EPSILON) return vertices;
-  const correction = Math.atan2(dy, dx);
+  const targetAngle = orientation === "perpendicular" ? Math.PI / 2 : 0;
+  const correction = Math.atan2(dy, dx) - targetAngle;
   const origin = { x: 0, y: 0, z: 0 };
   return vertices.map(point => rotateAroundDisplayedY(point, origin, correction));
 }
 
-function alignReferenceEdgeToHP(vertices, edgeIndices) {
+function alignReferenceEdgeToHP(vertices, edgeIndices, orientation = "parallel") {
   if (!edgeIndices || edgeIndices.length < 2) return vertices;
   const [aIndex, bIndex] = edgeIndices;
   const a = vertices[aIndex];
@@ -352,9 +435,21 @@ function alignReferenceEdgeToHP(vertices, edgeIndices) {
   const dx = b.x - a.x;
   const dz = b.z - a.z;
   if (Math.hypot(dx, dz) < EPSILON) return vertices;
-  const correction = Math.atan2(dz, dx);
+  const targetAngle = orientation === "perpendicular" ? Math.PI / 2 : 0;
+  const correction = Math.atan2(dz, dx) - targetAngle;
   const pivot = { x: 0, y: 0, z: 0 };
   return vertices.map(point => rotateAroundLegacyY(point, pivot, correction));
+}
+
+function getAutomaticBaseEdgeIndices(faces, support) {
+  const baseFace = faces[support?.baseFaceIndex];
+  if (!baseFace || baseFace.length < 2) {
+    throw new Error("A base edge could not be found for this prism or pyramid.");
+  }
+
+  // The first edge in the ordered base-face boundary is a deterministic,
+  // automatically selected base edge for both even- and odd-sided polygons.
+  return [baseFace[0], baseFace[1]];
 }
 
 function alignPrincipalAxisProjectionToHP(vertices, principalAxis) {
@@ -436,7 +531,8 @@ export function transformSolidModel(model, options = {}) {
     rotationY = 0,
     rotationZ = 0,
     restingAngleHP = 0,
-    restingAngleVP = 0
+    restingAngleVP = 0,
+    baseEdgeOrientation = "parallel"
   } = options;
 
   for (const [value, label] of [
@@ -455,12 +551,14 @@ export function transformSolidModel(model, options = {}) {
   if (!["HP", "VP"].includes(supportPlane)) {
     throw new Error("Choose HP or VP as the reference plane.");
   }
+  if (!["parallel", "perpendicular"].includes(baseEdgeOrientation)) {
+    throw new Error("Base-edge orientation must be parallel or perpendicular to XY.");
+  }
   if (distanceFromVP < 0 || distanceFromHP < 0) {
     throw new Error("Distances from HP and VP cannot be negative.");
   }
-  if (restingAngleHP < 0 || restingAngleHP >= 90 ||
-      restingAngleVP < 0 || restingAngleVP > 90) {
-    throw new Error("Resting angles must be HP: 0–89° and VP: 0–90°.");
+  if (Math.abs(restingAngleHP) >= 90 || Math.abs(restingAngleVP) >= 90) {
+    throw new Error("Resting angles with HP and VP must be between -89° and 89°.");
   }
   if (!["free", "resting"].includes(placementMode)) {
     throw new Error("Invalid placement mode.");
@@ -523,7 +621,19 @@ export function transformSolidModel(model, options = {}) {
     // HP remains on its original path; VP uses its own internal normal (Y=0).
     vertices = alignPoints(vertices, feature.direction, supportNormal);
 
-    if (restingCondition === "face") {
+    const isPolygonalPrismOrPyramid =
+      model.solidType === "prism" || model.solidType === "pyramid";
+
+    if (isPolygonalPrismOrPyramid) {
+      // Keep the base-edge rule independent of the selected contact feature.
+      // The base edge belongs to the base face and is also an edge of the
+      // adjacent side face, so the same automatic reference works for base,
+      // side-face, edge and vertex resting.
+      const baseEdge = getAutomaticBaseEdgeIndices(model.faces, model.support);
+      vertices = isVP
+        ? alignReferenceEdgeToHP(vertices, baseEdge, baseEdgeOrientation)
+        : alignReferenceEdgeToVP(vertices, baseEdge, baseEdgeOrientation);
+    } else if (restingCondition === "face") {
       const principalAxis = alignPoints(
         [model.principalAxis || { x: 0, y: 0, z: 1 }],
         feature.direction,
@@ -546,56 +656,64 @@ export function transformSolidModel(model, options = {}) {
     }
 
     if (!isVP) {
-      // Original HP inclination and pivot behaviour is intentionally retained.
-      if (restingAngleHP > EPSILON) {
+      if (Math.abs(restingAngleHP) > EPSILON) {
+        const { pivot } = getInclinationPivot(
+          vertices, model.faces, feature.contact, restingCondition,
+          model.support, restingAngleHP, "HP"
+        );
         vertices = vertices.map(point =>
-          rotateXYZExceptY(point, restingAngleHP * RAD, 0)
-        );
-      }
-
-      if (restingAngleVP > EPSILON) {
-        const lowestZ = Math.min(...vertices.map(point => point.z));
-        const scaleForTolerance = Math.max(
-          1,
-          ...vertices.map(point => Math.abs(point.z))
-        );
-        const tolerance = scaleForTolerance * 1e-8;
-        const pivotIndex = vertices.findIndex(point =>
-          Math.abs(point.z - lowestZ) <= tolerance
-        );
-        const pivot = { ...vertices[Math.max(0, pivotIndex)] };
-        vertices = vertices.map(point =>
-          rotateAroundDisplayedY(point, pivot, restingAngleVP * RAD)
+          rotateForHPInclination(point, pivot, restingAngleHP * RAD)
         );
         rotationPivot = pivot;
-        rotationAxis = "HP-Y";
+        rotationAxis = "HP-inclination-depth";
+      }
+
+      if (Math.abs(restingAngleVP) > EPSILON) {
+        // This is the independent VP angle while HP remains the selected
+        // support: rotate in plan about the vertical through an HP contact.
+        const lowestHP = Math.min(...vertices.map(point => point.z));
+        const tolerance = Math.max(1, ...vertices.map(point => Math.abs(point.z))) * 1e-8;
+        const pivotIndex = vertices.findIndex(point => Math.abs(point.z - lowestHP) <= tolerance);
+        const pivot = { ...vertices[Math.max(0, pivotIndex)] };
+        vertices = vertices.map(point =>
+          rotateAroundDisplayedY(point, pivot, -restingAngleVP * RAD)
+        );
+        rotationPivot = pivot;
+        rotationAxis = "VP-angle-about-HP-contact";
       }
     } else {
-      // VP counterpart: the HP inclination is a world-X tilt. The VP-angle
-      // turn uses the same VP-normal (global Z) pivot line as the VP rotation
-      // control, through the nearest VP-side contact point.
-      if (restingAngleHP > EPSILON) {
+      if (Math.abs(restingAngleVP) > EPSILON) {
+        const { pivot } = getInclinationPivot(
+          vertices, model.faces, feature.contact, restingCondition,
+          model.support, restingAngleVP, "VP"
+        );
         vertices = vertices.map(point =>
-          rotateAroundLegacyX(point, restingAngleHP * RAD)
-        );
-      }
-
-      if (restingAngleVP > EPSILON) {
-        const nearestVP = Math.min(...vertices.map(point => point.y));
-        const scaleForTolerance = Math.max(
-          1,
-          ...vertices.map(point => Math.abs(point.y))
-        );
-        const tolerance = scaleForTolerance * 1e-8;
-        const pivotIndex = vertices.findIndex(point =>
-          Math.abs(point.y - nearestVP) <= tolerance
-        );
-        const pivot = { ...vertices[Math.max(0, pivotIndex)] };
-        vertices = vertices.map(point =>
-          rotateAroundLegacyY(point, pivot, restingAngleVP * RAD)
+          rotateForVPInclination(point, pivot, restingAngleVP * RAD)
         );
         rotationPivot = pivot;
-        rotationAxis = "VP-Z";
+        rotationAxis = "VP-inclination-vertical";
+      }
+
+      if (Math.abs(restingAngleHP) > EPSILON) {
+        // Preserve the independent HP angle while VP is the selected support.
+        const indices = feature.contact.indices;
+        const extremeX = indices.reduce((extreme, index) => {
+          const x = vertices[index].x;
+          return extreme === null
+            ? x
+            : restingAngleHP > 0 ? Math.min(extreme, x) : Math.max(extreme, x);
+        }, null);
+        const candidates = indices.map(index => vertices[index]).filter(point =>
+          Math.abs(point.x - extremeX) <= 1e-8 * Math.max(1, Math.abs(extremeX))
+        );
+        const pivot = { ...candidates.reduce((best, point) =>
+          !best || point.z > best.z ? point : best, null
+        ) };
+        vertices = vertices.map(point =>
+          rotateForHPInclination(point, pivot, restingAngleHP * RAD)
+        );
+        rotationPivot = pivot;
+        rotationAxis = "HP-inclination-depth";
       }
     }
 
@@ -607,14 +725,14 @@ export function transformSolidModel(model, options = {}) {
       vertex: "Vertex reference"
     };
     if (isVP) {
-      const hasInclination = restingAngleHP > EPSILON || restingAngleVP > EPSILON;
+      const hasInclination = Math.abs(restingAngleHP) > EPSILON || restingAngleVP > EPSILON;
       const vpStatus = distanceFromVP > EPSILON
         ? `/ VP clearance ${distanceFromVP} mm`
         : (hasInclination ? "/ nearest-point contact" : "on VP");
       contactLabel = `${names[restingCondition]} ${vpStatus}`;
     } else {
       // Preserve the original HP contact readout wording.
-      contactLabel = restingAngleHP > EPSILON
+      contactLabel = Math.abs(restingAngleHP) > EPSILON
         ? `${names[restingCondition]} / lowest-point contact`
         : `${names[restingCondition]} on HP`;
     }
@@ -660,7 +778,11 @@ export function transformSolidModel(model, options = {}) {
       rotationY: placementMode === "free" ? rotationY : 0,
       rotationZ: placementMode === "free" ? rotationZ : 0,
       restingAngleHP: placementMode === "resting" ? restingAngleHP : 0,
-      restingAngleVP: placementMode === "resting" ? restingAngleVP : 0
+      restingAngleVP: placementMode === "resting" ? restingAngleVP : 0,
+      baseEdgeOrientation: placementMode === "resting" &&
+        (model.solidType === "prism" || model.solidType === "pyramid")
+        ? baseEdgeOrientation
+        : null
     }
   };
 }

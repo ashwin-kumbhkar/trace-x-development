@@ -439,17 +439,31 @@
       <option value="vertex">Rest on a vertex</option>
     </select>
 
+    <div id="solidBaseEdgeOrientationField" class="hidden">
+      <label class="field-label" for="solidBaseEdgeOrientation">
+        Base edge orientation to XY
+      </label>
+      <select id="solidBaseEdgeOrientation" class="control">
+        <option value="parallel" selected>Parallel to XY</option>
+        <option value="perpendicular">Perpendicular to XY</option>
+      </select>
+      <p class="field-hint">
+        TRACE-X automatically selects a suitable base edge and keeps this
+        orientation for base, side-face, edge and vertex resting.
+      </p>
+    </div>
+
     <label class="field-label" for="solidRestAngleHP">
       Inclination with HP <span>°</span>
     </label>
     <input id="solidRestAngleHP" class="control"
-      type="number" min="0" max="89" step="any" value="0" />
+      type="number" min="-89" max="89" step="any" value="0" />
 
     <label class="field-label" for="solidRestAngleVP">
       Angle with VP <span>°</span>
     </label>
     <input id="solidRestAngleVP" class="control"
-      type="number" min="0" max="90" step="any" value="0" />
+      type="number" min="-89" max="89" step="any" value="0" />
 
     <p class="field-hint" id="solidRestingHint">
       Select the plane, then choose base, side face, edge or vertex contact.

@@ -326,7 +326,8 @@ export function createSolid({
   rotationY = 0,
   rotationZ = 0,
   restingAngleHP = 0,
-  restingAngleVP = 0
+  restingAngleVP = 0,
+  baseEdgeOrientation = "parallel"
 } = {}) {
   let geometry;
   let parameters = { solidShape };
@@ -428,6 +429,7 @@ export function createSolid({
     rotationY,
     rotationZ,
     restingAngleHP,
-    restingAngleVP
+    restingAngleVP,
+    baseEdgeOrientation
   });
 }

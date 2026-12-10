@@ -193,7 +193,8 @@ function buildLegacyCoordinateModel() {
       rotationY: number("solidRotateY"),
       rotationZ: number("solidRotateZ"),
       restingAngleHP: number("solidRestAngleHP"),
-      restingAngleVP: number("solidRestAngleVP")
+      restingAngleVP: number("solidRestAngleVP"),
+      baseEdgeOrientation: $("solidBaseEdgeOrientation").value
     });
 
     if ($("sectionEnabled").checked) {
@@ -485,12 +486,16 @@ function syncSolidControls() {
 
   $("solidFreeControls").classList.toggle("hidden", !free);
   $("solidRestControls").classList.toggle("hidden", free);
+  $("solidBaseEdgeOrientationField").classList.toggle(
+    "hidden",
+    free || !(shape === "prism" || shape === "pyramid")
+  );
   $("solidRotationHint").textContent = plane === "VP"
     ? "VP reference: X and Y rotate about fixed global axes. Z rotates around a global-Z line through the nearest VP-side point, not the solid centre."
     : "HP reference: X and Z rotate about fixed global axes. Y rotates around the vertical axis through the lowest HP-side point.";
   $("solidRestingHint").textContent = plane === "VP"
-    ? "Choose base, side face, edge or vertex contact with VP. The selected feature is aligned to VP; distances from VP and HP are applied independently after rotation."
-    : "Choose base, side face, edge or vertex contact with HP. The existing HP resting construction and angle behaviour are preserved.";
+    ? "Choose base, side face, edge or vertex contact with VP. Positive VP inclination moves the right side away from VP; negative inclination moves the left side away, viewed from the front."
+    : "Choose base, side face, edge or vertex contact with HP. Positive HP inclination raises the right side; negative inclination raises the left side, viewed from the front.";
 
   updateModel();
 }
@@ -534,6 +539,7 @@ $("sideCount").addEventListener("change", () => {
 $("solidShape").addEventListener("change", syncSolidControls);
 $("solidPlacementMode").addEventListener("change", syncSolidControls);
 $("solidReferencePlane").addEventListener("change", handleSolidSupportPlaneChange);
+$("solidBaseEdgeOrientation").addEventListener("change", updateModel);
 $("laminaSupportPlane").addEventListener("change", () => {
   syncLaminaSupportControls();
   updateModel();
