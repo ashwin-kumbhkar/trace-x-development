@@ -85,7 +85,14 @@
 <div id="playgroundApp" class="playground-app hidden">
 <header class="topbar">
   <a class="brand" href="index.html" aria-label="TRACE X home"><img class="brand-logo" src="trace-x-logo.png" alt="TRACE X" /></a>
-  <div class="topbar-right"><span class="status-dot"></span><span class="status-text">GEOMETRY ENGINE READY</span><button id="openFeedback" class="topbar-feedback" type="button">FEEDBACK</button></div>
+  <div class="topbar-right">
+    <span class="status-dot"></span><span class="status-text">GEOMETRY ENGINE READY</span>
+    <span class="topbar-profile-name" aria-label="Current profile"><span id="profileAvatar" class="profile-avatar">G</span><span id="profileNameDisplay">Guest</span></span>
+    <button id="openProjects" class="topbar-action" type="button">PROJECTS</button>
+    <button id="saveCurrentProject" class="topbar-action topbar-action-save" type="button">SAVE</button>
+    <button id="openProfile" class="topbar-action" type="button">PROFILE</button>
+    <button id="openFeedback" class="topbar-feedback" type="button">FEEDBACK</button>
+  </div>
 </header>
 
 <main class="app-shell">
@@ -636,6 +643,56 @@
   </aside>
 </main>
 </div>
+
+<dialog id="profileDialog" class="app-dialog" aria-labelledby="profileDialogTitle">
+  <form id="profileForm" class="app-dialog-form">
+    <div class="app-dialog-heading">
+      <div><span class="eyebrow">YOUR WORKSPACE</span><h2 id="profileDialogTitle">Set your profile name</h2></div>
+      <button id="closeProfileDialog" class="feedback-close" type="button" aria-label="Close profile dialog">×</button>
+    </div>
+    <p class="dialog-description">Your name is stored only in this browser and appears in your TRACE-X workspace.</p>
+    <label class="field-label" for="profileNameInput">Display name</label>
+    <input id="profileNameInput" class="control" type="text" maxlength="80" autocomplete="name" placeholder="Enter your name" />
+    <p id="profileStatus" class="dialog-status" role="status"></p>
+    <div class="app-dialog-actions">
+      <button id="skipProfile" class="secondary-button" type="button">Not now</button>
+      <button class="primary-button dialog-primary" type="submit">SAVE PROFILE</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="projectSaveDialog" class="app-dialog" aria-labelledby="projectSaveTitle">
+  <form id="projectSaveForm" class="app-dialog-form">
+    <div class="app-dialog-heading">
+      <div><span class="eyebrow">SAVE YOUR WORK</span><h2 id="projectSaveTitle">Name this project</h2></div>
+      <button id="closeProjectSave" class="feedback-close" type="button" aria-label="Close save dialog">×</button>
+    </div>
+    <p class="dialog-description">TRACE-X saves the current model settings and workspace options on this device.</p>
+    <label class="field-label" for="projectNameInput">Project name</label>
+    <input id="projectNameInput" class="control" type="text" maxlength="80" required placeholder="For example, Inclined pentagonal prism" />
+    <p id="projectSaveStatus" class="dialog-status" role="status">Up to 40 projects can be stored in this browser.</p>
+    <div class="app-dialog-actions">
+      <button id="cancelProjectSave" class="secondary-button" type="button">CANCEL</button>
+      <button class="primary-button dialog-primary" type="submit">SAVE PROJECT</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="projectsDialog" class="app-dialog projects-dialog" aria-labelledby="projectsDialogTitle">
+  <div class="app-dialog-form">
+    <div class="app-dialog-heading">
+      <div><span class="eyebrow">ON THIS DEVICE</span><h2 id="projectsDialogTitle">My saved projects</h2></div>
+      <button id="closeProjects" class="feedback-close" type="button" aria-label="Close saved projects">×</button>
+    </div>
+    <p class="dialog-description">Open a saved workspace or remove projects you no longer need. Saved projects stay in this browser and do not sync between devices.</p>
+    <div id="projectsList" class="projects-list" aria-live="polite"></div>
+    <p id="projectsStatus" class="dialog-status" role="status">0 of 40 projects saved.</p>
+    <div class="app-dialog-actions">
+      <button id="newProjectSave" class="primary-button dialog-primary" type="button">SAVE CURRENT PROJECT</button>
+      <button id="doneProjects" class="secondary-button" type="button">DONE</button>
+    </div>
+  </div>
+</dialog>
 
 <dialog id="feedbackDialog" class="feedback-dialog">
   <form id="feedbackForm" class="feedback-form" method="dialog">
