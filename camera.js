@@ -3,16 +3,16 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 const DEFAULT_TARGET = { x: 0, y: 10, z: 30 };
 
 // Keep the same front-view direction, but frame the model about 10% farther away.
-const DEFAULT_FRONT_OFFSET = { x: 0, y: 27.8, z: 141.7 };
+const DEFAULT_FRONT_OFFSET = { x: 0, y: 24.2, z: 123.2 };
 const INTRO_CLOSE_OFFSET = { x: 0, y: 8, z: 34 };
-const RESET_TRANSITION_DURATION = 950;
+const RESET_TRANSITION_DURATION = 450;
 
 export function createCamera(THREE, renderer, container) {
   const width = Math.max(1, container.clientWidth || 1);
   const height = Math.max(1, container.clientHeight || 1);
 
   const camera = new THREE.PerspectiveCamera(
-    48,
+    42,
     width / height,
     0.1,
     10000
@@ -26,7 +26,7 @@ export function createCamera(THREE, renderer, container) {
     DEFAULT_TARGET.y,
     DEFAULT_TARGET.z
   );
-  controls.minDistance = 20;
+  controls.minDistance = 8;
   controls.maxDistance = 2000;
 
   let introActive = false;
