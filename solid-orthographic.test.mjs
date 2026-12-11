@@ -248,6 +248,74 @@ const sectioned = toEngineeringCoordinateModel(sectionLegacy);
 assertOutwardFaceWinding(sectioned, "sectioned cuboid");
 for (const view of ["plan", "elevation", "side"]) renderView(sectioned, view, "sectioned cuboid");
 
+// A perpendicular-to-HP cut is positioned by signed distance from the
+// volume-centroid vertical axis, independent of the other reference selector.
+const offsetSectionBase = createSolid({
+  solidShape: "cuboid",
+  length: 40,
+  breadth: 30,
+  height: 50,
+  distanceFromVP: 30,
+  distanceFromHP: 0
+});
+const offsetAxisCenter = average(offsetSectionBase.vertices);
+const offsetSectionOptions = {
+  referenceMode: "center",
+  angleHP: 90,
+  angleVP: 90,
+  retainedSide: "below",
+  showPlane: true,
+  showHatching: true
+};
+const positiveOffsetSection = applySectionToSolid(offsetSectionBase, {
+  ...offsetSectionOptions,
+  axisOffset: 8
+});
+const negativeOffsetSection = applySectionToSolid(offsetSectionBase, {
+  ...offsetSectionOptions,
+  axisOffset: -8
+});
+const signedPlaneDistance = section => dot(
+  section.section.plane.normal,
+  subtract(offsetAxisCenter, section.section.plane.point)
+);
+assert.ok(Math.abs(signedPlaneDistance(positiveOffsetSection) + 8) < EPS,
+  "Positive offset must shift the vertical cut plane eight units along its normal from the central axis");
+assert.ok(Math.abs(signedPlaneDistance(negativeOffsetSection) - 8) < EPS,
+  "Negative offset must shift the vertical cut plane eight units opposite its normal from the central axis");
+assert.ok(Math.abs(
+  positiveOffsetSection.section.capPolygon[0].x -
+  negativeOffsetSection.section.capPolygon[0].x
+) > 1,
+"Opposite signed offsets must produce different section locations");
+for (const [offset, section] of [[8, positiveOffsetSection], [-8, negativeOffsetSection]]) {
+  const publicSection = toEngineeringCoordinateModel(section);
+  assertOutwardFaceWinding(publicSection, `section offset ${offset}`);
+  for (const view of ["plan", "elevation", "side"]) {
+    renderView(publicSection, view, `section offset ${offset}`);
+  }
+}
+assert.ok(
+  JSON.stringify(toEngineeringCoordinateModel(positiveOffsetSection).projections.plan) !==
+    JSON.stringify(toEngineeringCoordinateModel(negativeOffsetSection).projections.plan),
+  "Plan projection coordinates must change with the signed section offset"
+);
+const nonPerpendicularOffsetSection = applySectionToSolid(createSolid({
+  solidShape: "cuboid",
+  length: 40,
+  breadth: 30,
+  height: 50,
+  distanceFromVP: 30,
+  distanceFromHP: 0
+}), {
+  ...offsetSectionOptions,
+  referenceMode: "centroid",
+  angleHP: 30,
+  axisOffset: 12
+});
+assert.deepEqual(nonPerpendicularOffsetSection.vertices, sectionLegacy.vertices,
+  "The new central-axis offset must not change cuts at other HP angles");
+
 // A VP-oriented solid remains sectionable and retains both datum clearances.
 const vpSectionedLegacy = applySectionToSolid(createSolid({
   solidShape: "cuboid",
@@ -491,6 +559,12 @@ function lineAngleWithHP(a, b) {
   return Math.asin(Math.min(1, Math.abs(d.y) / length)) * 180 / Math.PI;
 }
 
+function lineAngleWithVP(a, b) {
+  const d = subtract(b, a);
+  const length = Math.hypot(d.x, d.y, d.z);
+  return Math.asin(Math.min(1, Math.abs(d.z) / length)) * 180 / Math.PI;
+}
+
 function projectedFrontAngleWithHP(a, b) {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
@@ -512,6 +586,61 @@ function planeInclinationToVP(vertices) {
   const magnitude = Math.hypot(normal.x, normal.y, normal.z);
   return Math.acos(Math.min(1, Math.abs(normal.z) / magnitude)) * 180 / Math.PI;
 }
+
+// For a circular lamina, vertex 0 is contact point A and vertex 48 is its
+// diametrically opposite point B. Verify the true 3D AB angle with VP and the
+// selected support clearances in each support-plane configuration.
+const hpCircle = toEngineeringCoordinateModel(createLamina({
+  shape: "circle",
+  radius: 12,
+  supportPlane: "HP",
+  placementMode: "resting",
+  angleToVP: 35,
+  angleToHP: 20,
+  distanceFromVP: 25,
+  distanceFromHP: 0,
+  inclinationDirection: "towards-vp"
+}));
+const hpCircleA = hpCircle.vertices[0];
+const hpCircleB = hpCircle.vertices[48];
+assert.ok(Math.abs(lineAngleWithVP(hpCircleA, hpCircleB) - 35) < 1e-5,
+  "HP-supported circle diameter AB must make the entered true 3D angle with VP");
+assert.ok(Math.abs(lineAngleWithHP(hpCircleA, hpCircleB) - 20) < 1e-5,
+  "HP-supported circle diameter AB must retain the entered HP inclination");
+assert.ok(Math.abs(hpCircleA.y) < EPS && Math.abs(bounds(hpCircle.vertices, "y").min) < EPS,
+  "HP-supported circle contact point A must remain on HP");
+assert.ok(Math.abs(bounds(hpCircle.vertices, "z").min - 25) < EPS,
+  "HP-supported circle must retain its independent VP clearance");
+for (const view of ["plan", "elevation", "side"]) renderView(hpCircle, view, "HP circle angle");
+
+const vpCircle = toEngineeringCoordinateModel(createLamina({
+  shape: "circle",
+  radius: 12,
+  supportPlane: "VP",
+  angleToVP: 28,
+  angleToHP: 37,
+  distanceFromVP: 0,
+  distanceFromHP: 8
+}));
+const vpCircleA = vpCircle.vertices[0];
+const vpCircleB = vpCircle.vertices[48];
+assert.ok(Math.abs(lineAngleWithVP(vpCircleA, vpCircleB) - 28) < 1e-5,
+  "VP-supported circle diameter AB must make the entered true angle with VP");
+assert.ok(Math.abs(vpCircleA.z) < EPS && Math.abs(bounds(vpCircle.vertices, "z").min) < EPS,
+  "VP-supported circle contact point A must remain on VP");
+assert.ok(Math.abs(bounds(vpCircle.vertices, "y").min - 8) < EPS,
+  "VP-supported circle must retain its independent HP clearance");
+for (const view of ["plan", "elevation", "side"]) renderView(vpCircle, view, "VP circle angle");
+
+assert.throws(() => createLamina({
+  shape: "circle",
+  supportPlane: "HP",
+  angleToVP: 71,
+  angleToHP: 20
+}), /cannot exceed 70/,
+"An HP circle angle with VP must respect the geometric limit imposed by its HP inclination");
+assert.equal(createLamina({ shape: "circle" }).parameters.angleToVP, 0,
+  "The default HP circle diameter angle with VP must be feasible");
 
 for (const shape of ["polygon", "circle"]) {
   const vpLamina = toEngineeringCoordinateModel(createLamina({

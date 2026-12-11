@@ -484,16 +484,23 @@
     <div class="section-title">SECTIONAL SOLID</div>
     <label class="toggle-row section-enable-row"><span>Enable section cut</span><input id="sectionEnabled" type="checkbox" /></label>
     <div id="sectionControls" class="hidden">
-      <label class="field-label" for="sectionReference">Cutting plane passes through</label>
-      <select id="sectionReference" class="control">
-        <option value="centroid" selected>Centroid of solid</option>
-        <option value="center">Geometric centre</option>
-        <option value="height-bottom">Specified height above bottom</option>
-        <option value="height-top">Specified distance below top</option>
-      </select>
-      <div id="sectionHeightField" class="hidden">
-        <label class="field-label" for="sectionHeight" id="sectionHeightLabel">Height <span>mm</span></label>
-        <input id="sectionHeight" class="control" type="number" min="0" step="any" value="15" />
+      <div id="sectionReferenceFields">
+        <label class="field-label" for="sectionReference">Cutting plane passes through</label>
+        <select id="sectionReference" class="control">
+          <option value="centroid" selected>Centroid of solid</option>
+          <option value="center">Geometric centre</option>
+          <option value="height-bottom">Specified height above bottom</option>
+          <option value="height-top">Specified distance below top</option>
+        </select>
+        <div id="sectionHeightField" class="hidden">
+          <label class="field-label" for="sectionHeight" id="sectionHeightLabel">Height <span>mm</span></label>
+          <input id="sectionHeight" class="control" type="number" min="0" step="any" value="15" />
+        </div>
+      </div>
+      <div id="sectionAxisOffsetField" class="hidden">
+        <label class="field-label" for="sectionAxisOffset">Signed distance from central axis <span>mm</span></label>
+        <input id="sectionAxisOffset" class="control" type="number" step="any" value="0" />
+        <p class="field-hint">Positive follows the current plane normal; negative offsets in the opposite direction.</p>
       </div>
       <label class="field-label" for="sectionAngleHP">Cutting plane angle with HP <span>°</span></label>
       <input id="sectionAngleHP" class="control" type="number" min="0" max="90" step="any" value="30" />

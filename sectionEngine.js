@@ -221,6 +221,7 @@ export function applySectionToSolid(model, {
   referenceOffset = 15,
   angleHP = 30,
   angleVP = 90,
+  axisOffset = 0,
   riseXDirection = 1,
   riseRelativeToVP = "toward",
   retainedSide = "below",
@@ -237,8 +238,20 @@ export function applySectionToSolid(model, {
     throw new Error("Choose whether to retain the portion above or below the plane.");
   }
 
-  const planePoint = getReferencePoint(model, referenceMode, referenceOffset);
   const normal = makePlaneNormal(angleHP, angleVP, riseXDirection, riseRelativeToVP);
+  const perpendicularToHP = Math.abs(angleHP - 90) < 1e-8;
+  let planePoint;
+  if (perpendicularToHP) {
+    if (!Number.isFinite(axisOffset)) {
+      throw new Error("The signed distance from the central axis must be a valid number.");
+    }
+    // A vertical plane is parallel to the solid's vertical central axis. Start
+    // at the volume centroid, then offset along the unit plane normal so the
+    // signed axis-to-plane distance is exactly axisOffset.
+    planePoint = add(getVolumeCentroid(model), scale(normal, axisOffset));
+  } else {
+    planePoint = getReferencePoint(model, referenceMode, referenceOffset);
+  }
   const keepPositive = retainedSide === "above";
   const vertices = [];
   const triangles = [];
@@ -329,6 +342,7 @@ export function applySectionToSolid(model, {
       showHatching: Boolean(showHatching),
       referenceMode,
       referenceOffset,
+      axisOffset: perpendicularToHP ? axisOffset : 0,
       angleHP,
       angleVP
     }

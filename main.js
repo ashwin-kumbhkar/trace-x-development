@@ -141,11 +141,12 @@ function syncLineControls() {
   });
 }
 
-// The angleVP field has support-plane-specific meaning: on HP it sets the
-// base angle to VP; on VP it sets the independent plane inclination to VP.
+// The angleVP field is a base orientation for polygons and the diameter AB
+// angle for circles; its geometric meaning depends on the support plane.
 function baseAngleWithVP() {
   const raw = $("angleVP").value.trim();
   if (raw !== "") return Number(raw);
+  if ($("shapeType").value === "circle" && $("laminaSupportPlane").value === "HP") return 0;
   return $("laminaSupportPlane").value === "VP" ? 0 : 90;
 }
 
@@ -204,6 +205,7 @@ function buildLegacyCoordinateModel() {
       return applySectionToSolid(model, {
         referenceMode: $("sectionReference").value,
         referenceOffset: number("sectionHeight"),
+        axisOffset: number("sectionAxisOffset"),
         angleHP: number("sectionAngleHP"),
         angleVP: number("sectionAngleVP"),
         riseXDirection: number("sectionRiseX"),
@@ -410,6 +412,9 @@ function syncLaminaSupportControls({ restoreValues = false } = {}) {
   const feature = getVPReferenceFeature();
   const isVPCorner = isVP && $("shapeType").value !== "circle" && $("contactMode").value === "corner";
   const isEvenCorner = isVPCorner && number("sideCount") % 2 === 0;
+  const isHPCircle = !isVP && $("shapeType").value === "circle";
+  const isVPCircle = isVP && $("shapeType").value === "circle";
+  const maximumCircleVP = Math.max(0, 90 - (Number($("angleHP").value) || 0));
   const hpBaseLabel = feature === "tangent"
     ? "Tangent reference angle with HP"
     : isEvenCorner
@@ -421,6 +426,9 @@ function syncLaminaSupportControls({ restoreValues = false } = {}) {
   $("angleVPFieldLabel").innerHTML = isVP
     ? 'Plane inclination to VP <span>°</span>'
     : 'Base angle with VP <span>°</span>';
+  if (isHPCircle || isVPCircle) {
+    $("angleVPFieldLabel").innerHTML = 'Diameter AB angle with VP <span>°</span>';
+  }
   $("angleHPFieldLabel").innerHTML = isVP
     ? `${hpBaseLabel} <span>°</span>`
     : 'Plane inclination to HP <span>°</span>';
@@ -428,6 +436,14 @@ function syncLaminaSupportControls({ restoreValues = false } = {}) {
   $("angleVPFieldHint").textContent = isVP
     ? "This angle lifts or inclines the lamina away from VP. It does not change the selected reference-base alignment."
     : "Set the final angle of the base with VP (the XY reference line). Leave it empty to retain the initial position.";
+  if (isHPCircle) {
+    $("angleVPFieldHint").textContent = `This is the true 3D angle of diameter AB (A to the opposite point) with VP. At the current HP inclination, the maximum valid angle is ${maximumCircleVP}°.`;
+  } else if (isVPCircle) {
+    $("angleVPFieldHint").textContent = "This is the true angle of diameter AB (A to the opposite point) with VP; A remains at the selected VP clearance.";
+  }
+  if (isHPCircle || isVPCircle) {
+    $("angleVPFieldHint").textContent += " Leave blank to use 0 degrees.";
+  }
   $("angleHPFieldHint").textContent = isVP
     ? isEvenCorner
       ? `The VP/front projection of diagonal ${feature} is aligned to this angle with HP. The plane inclines independently while corner A remains on VP.`
@@ -446,6 +462,13 @@ function syncLaminaSupportControls({ restoreValues = false } = {}) {
   $("angleVP").placeholder = isVP
     ? "Enter plane inclination (0–90°)"
     : "Enter final base angle (0–90°)";
+  if (isHPCircle) {
+    $("angleVP").max = String(maximumCircleVP);
+    $("angleVP").placeholder = `Enter diameter AB angle (0–${maximumCircleVP}°)`;
+  }
+  if (isVPCircle) {
+    $("angleVP").placeholder = "Enter diameter AB angle (0-90 degrees)";
+  }
   $("angleHP").max = isVP ? "90" : "89";
   $("angleHP").min = "0";
   $("distanceVP").min = "0";
@@ -749,6 +772,9 @@ function syncSolidControls() {
 function syncSectionControls() {
   const enabled = $("sectionEnabled").checked;
   $("sectionControls").classList.toggle("hidden", !enabled);
+  const perpendicularToHP = Number($("sectionAngleHP").value) === 90;
+  $("sectionReferenceFields").classList.toggle("hidden", perpendicularToHP);
+  $("sectionAxisOffsetField").classList.toggle("hidden", !perpendicularToHP);
   const reference = $("sectionReference").value;
   const usesHeight = reference === "height-bottom" || reference === "height-top";
   $("sectionHeightField").classList.toggle("hidden", !usesHeight);
@@ -762,6 +788,10 @@ $("sectionEnabled").addEventListener("change", () => {
   updateModel();
 });
 $("sectionReference").addEventListener("change", () => {
+  syncSectionControls();
+  updateModel();
+});
+$("sectionAngleHP").addEventListener("change", () => {
   syncSectionControls();
   updateModel();
 });
@@ -833,6 +863,10 @@ $("lineAnchor").addEventListener("change", () => {
         angleHP: $("angleHP").value
       };
     }
+    if (id === "angleHP" && $("shapeType").value === "circle" &&
+        $("laminaSupportPlane").value === "HP") {
+      syncLaminaSupportControls();
+    }
     updateModel();
   };
   $(id).addEventListener("input", handleAngleChange);
@@ -852,7 +886,7 @@ $("lineAnchor").addEventListener("change", () => {
   "solidRotateX", "solidRotateY", "solidRotateZ",
   "solidRestAngleHP", "solidRestAngleVP",
   "lineDirectionX", "lineDirectionVP", "lineDirectionHP",
-  "sectionHeight", "sectionAngleHP", "sectionAngleVP",
+  "sectionHeight", "sectionAxisOffset", "sectionAngleVP",
   "sectionRiseX", "sectionRiseVP", "sectionRetainedSide", "sectionShowPlane", "sectionHatching",
 
   "solidRestCondition"

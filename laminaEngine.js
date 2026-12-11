@@ -187,7 +187,9 @@ export function createLamina({
   // projection, while angleToVP independently inclines the sheet away from
   // VP. Even-sided corner contact uses the opposite diagonal (0° default);
   // odd-sided corner contact uses the opposite side (90° default).
-  if (angleToVP === undefined) angleToVP = supportPlane === "VP" ? 0 : 90;
+  if (angleToVP === undefined) {
+    angleToVP = supportPlane === "VP" || shape === "circle" ? 0 : 90;
+  }
   if (angleToHP === undefined) {
     angleToHP = supportPlane === "VP"
       ? (shape === "polygon" && contactMode === "corner" && sideCount % 2 === 0 ? 0 : 90)
@@ -218,6 +220,13 @@ export function createLamina({
   }
 
   const isCircle = shape === "circle";
+
+  if (isCircle && supportPlane === "HP" &&
+      angleToVP > 90 - angleToHP + 1e-8) {
+    throw new Error(
+      `For a circular lamina supported by HP, the diameter angle with VP cannot exceed ${Math.max(0, 90 - angleToHP)}° at this HP inclination.`
+    );
+  }
 
   if (!isCircle && shape !== "polygon") {
     throw new Error("Choose polygon or circle.");
@@ -361,9 +370,8 @@ export function createLamina({
         };
       });
     } else {
-      // A circle uses its tangent at A as the reference base. The same two
-      // independent rotations apply: alpha sets tangent alignment and beta
-      // tips the disk about that tangent while keeping the tangent point fixed.
+      // A circle uses its tangent at A as the reference base. AngleToVP tips
+      // the disk about that tangent; A remains fixed at the VP datum.
       vertices = local.map(({ u, v }) => ({
         x: u * baseX + v * riseSign * cosBeta * perpX,
         y: v * sinBeta,
@@ -371,12 +379,25 @@ export function createLamina({
       }));
     }
   } else {
-    // Existing HP geometry is deliberately unchanged.
+    // Polygon HP geometry retains its established orientation rules.
     let edgeAxis;
     let normal;
     let directionSign;
+    const tilt = angleToHP * RAD;
 
-    if (!isCircle && contactMode === "side") {
+    if (isCircle) {
+      // Local +v is the A-to-opposite-A diameter. Its vertical component is
+      // fixed by the HP inclination, so solve its plan direction to make its
+      // true 3D line angle with VP equal angleToVP.
+      const horizontalDiameter = Math.cos(tilt);
+      const requiredYComponent = horizontalDiameter > EPSILON
+        ? Math.sin(angleToVP * RAD) / horizontalDiameter
+        : 0;
+      const diameterYaw = Math.asin(Math.max(0, Math.min(1, requiredYComponent)));
+      edgeAxis = { x: -Math.sin(diameterYaw), y: -Math.cos(diameterYaw) };
+      normal = { x: -Math.cos(diameterYaw), y: Math.sin(diameterYaw) };
+      directionSign = inclinationDirection === "towards-vp" ? -1 : 1;
+    } else if (contactMode === "side") {
       // Side AB is the selected HP support edge (vertices 0 and 1).
       // Its starting plan direction is perpendicular to XY. Rotate it so
       // its final undirected angle to XY is exactly angleToVP.
@@ -394,7 +415,6 @@ export function createLamina({
       directionSign = inclinationDirection === "towards-vp" ? -1 : 1;
     }
 
-    const tilt = angleToHP * RAD;
     vertices = local.map(({ u, v }) => {
       const across = v * Math.cos(tilt) * directionSign;
       const height = v * Math.sin(tilt);
